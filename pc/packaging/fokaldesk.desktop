@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FokalDesk
+Comment=Your phone as a studio camera and microphone
+Exec=/usr/bin/fokaldesk
+Icon=fokaldesk
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=webcam;camera;microphone;recording;teleprompter;
+StartupWMClass=fokaldesk

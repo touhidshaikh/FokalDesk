@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(FokalNative C)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(fokal SHARED ../../fokaldesk/native/fastlut.c)
+set_target_properties(fokal PROPERTIES PREFIX "")
