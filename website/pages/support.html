@@ -1,0 +1,49 @@
+<!-- title: Help and support -->
+<!-- description: Fix common FokalDesk problems and get in touch. -->
+<h1>Help and support</h1>
+<p>Most problems are found by the setup check: on the PC, open <b>Settings, Setup check</b>, or run <code>fokaldesk doctor</code>.</p>
+
+<h2>The phone does not appear on the PC</h2>
+<ul>
+<li>Open FokalDesk on both. Both need to be on the same Wi-Fi network.</li>
+<li>Guest and office networks often keep devices apart. Use a USB cable there.</li>
+<li>For USB, turn on USB debugging on the phone, and install <code>adb</code> on the PC. On Linux, <code>fokaldesk doctor --fix</code> also allows USB without debugging.</li>
+</ul>
+
+<h2>My call shows no picture</h2>
+<ul>
+<li>In the app's settings choose <b>FokalDesk Camera</b>. Restart the app if the camera was added while it was open.</li>
+<li>Check that the camera is not cut. The top bar of FokalDesk says so in red.</li>
+<li>On Linux, the setup check tells you if the camera driver is missing, and how to add it.</li>
+<li>On Windows, apps that accept only Media Foundation cameras, such as Windows' own Camera app, do not list it.</li>
+</ul>
+
+<h2>The Screen scene is black on Linux</h2>
+<ul>
+<li>In your desktop's sharing window pick your monitor by name, not <b>New Virtual Output</b>.</li>
+<li>Run <code>fokaldesk doctor --screen</code> and add its output to your report.</li>
+</ul>
+
+<h2>Nobody hears me</h2>
+<ul>
+<li>On Linux choose <b>FokalDesk-Microphone</b> in your app.</li>
+<li>On Windows install <a href="https://vb-audio.com/Cable/">VB-CABLE</a>, restart FokalDesk, and choose <b>CABLE Output</b> in your app.</li>
+</ul>
+
+<h2>The picture stutters or the phone gets hot</h2>
+<ul>
+<li>Use 5 GHz Wi-Fi or a cable, and lower the resolution or frame rate under Camera.</li>
+<li>Take the phone out of its case. The heat guard lowers quality in steps to protect the phone.</li>
+</ul>
+
+<h2 id="pro">Pro does not switch on</h2>
+<ul>
+<li>Use the same Google account you bought it with.</li>
+<li>In the phone app open the Pro offer and press <b>Restore</b>. This is also how you move Pro to a new phone.</li>
+<li>A payment that is still pending switches Pro on when it completes.</li>
+</ul>
+
+<h2 id="contact">Contact</h2>
+__CONTACT__
+<p>Please include the version of both apps, your phone model and your system. The logs help too: <b>Share log</b> on the phone, and <b>Copy log</b> on the PC. Read them first and remove anything you do not want to share.</p>
+<p>Found a security problem? <a href="__REPO__/security">Report it privately</a> instead.</p>

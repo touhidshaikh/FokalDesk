@@ -7,9 +7,17 @@
 <meta name="claude:search" content="Product website for FokalDesk, an app that turns an Android phone into a webcam, microphone and studio for a PC. Visitors scroll through a lens aperture, try a working mock studio, type secrets to see them hidden, compare pairing codes and see packages for each system. White and ink with a red index dot, built around a camera lens ring.">
 <meta name="description" content="Use your Android phone as a studio camera and microphone for your Linux or Windows PC.">
 <link rel="icon" href="__MARK_DARK__">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="canonical" href="__SITE__/">
+<meta property="og:type" content="website"><meta property="og:title" content="FokalDesk"><meta property="og:url" content="__SITE__/">
+<meta property="og:description" content="Use your Android phone as a studio camera and microphone for your Linux or Windows PC."><meta property="og:image" content="__SITE__/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
 <style>
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-ext-500-normal.woff2) format('woff2');unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#16181d);--ink:light-dark(#1b1e25,#eceef1);--dim:light-dark(#59626e,#a3acb8);--line:light-dark(#d3d8de,#363c47);--plane:light-dark(#e8ebee,#20242b);--slate:light-dark(#6b7480,#8a94a1);--red:#e63a47;--blade:light-dark(#1b1e25,#0b0c0f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -44,7 +52,7 @@ header .btn{min-height:42px;padding-inline:16px}
 </style>
 <header>
   <a class="logo" href="#top"><img class="dl" src="__MARK_DARK__" alt=""><img class="nl" src="__MARK_LIGHT__" alt=""><span><b>Fokal</b><span>Desk</span></span></a>
-  <nav aria-label="Sections"><a href="#studio">Studio</a><a href="#secrets">Secrets</a><a href="#prompter">Prompter</a><a href="#pairing">Pairing</a></nav>
+  <nav aria-label="Sections"><a href="#studio">Studio</a><a href="#secrets">Secrets</a><a href="#prompter">Prompter</a><a href="#pairing">Pairing</a><a href="#plans">Free and Pro</a></nav>
   <a class="btn" href="#get">Get FokalDesk</a>
 </header>
 
@@ -60,7 +68,7 @@ header .btn{min-height:42px;padding-inline:16px}
 .copy a{pointer-events:auto}.words p{font-size:19px;max-width:40ch}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .slot{height:100%;max-height:640px;position:relative}
-.stop{position:absolute;inset:auto 0 -4px;text-align:center;font:500 16px "Barlow Semi Condensed",Barlow,sans-serif;color:var(--dim);margin:0;max-width:none}
+.stop{position:absolute;inset:auto 0 -4px;text-align:center;font:500 16px Barlow,sans-serif;color:var(--dim);margin:0;max-width:none}
 .after{position:absolute;inset:auto 0 0;padding:0 max(5vw,16px) clamp(28px,6vh,64px);opacity:0;color:#fff;pointer-events:none}
 .after div{display:inline-block;background:#1b1e25;padding:18px 26px 20px;border-left:8px solid var(--red);max-width:640px}
 .after strong{font-size:clamp(24px,3vw,36px);font-weight:600;line-height:1.1;display:block}.after span{color:#c6ccd4}
@@ -198,6 +206,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .secrets .chips button{background:#363c47}
 @media(max-width:700px){.panes{grid-template-columns:minmax(0,1fr)}.panes ol{min-height:0}}
 </style>
+<style>
+.real .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:36px clamp(28px,4vw,64px);align-items:center}
+.real figure{margin:0}.real img{display:block;width:100%;height:auto;border-radius:8px;box-shadow:0 0 0 1px var(--line)}
+.real .tabs{margin-top:28px}
+@media(max-width:900px){.real .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band real" id="editor"><div class="in">
+  <div><h2>Then fix it in the editor</h2>
+    <p class="dim" id="rtext" aria-live="polite"></p>
+    <div class="tabs" id="rtabs" role="group" aria-label="Screenshot"></div></div>
+  <figure><img id="rimg" src="img/editor.webp" width="1320" height="820" alt="" loading="lazy"></figure>
+</div></section>
+
 <section class="band secrets" id="secrets"><div class="in">
   <h2>Share your screen without sharing your keys</h2>
   <p class="dim">FokalDesk reads the screen before anyone else does, and covers tokens, passwords, IP addresses, emails and card numbers. In strict mode, anything new stays covered until it has been checked.</p>
@@ -261,20 +282,42 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .cmd button{align-self:stretch;min-height:50px;min-width:86px;border:0;background:#363c47;color:#fff;font-weight:600;cursor:pointer}
 @media(max-width:640px){.os summary{grid-template-columns:minmax(0,1fr) auto;padding-block:14px}.os summary span{grid-row:2;grid-column:1/-1}}
 </style>
+<style>
+.plans{background:var(--plane)}.plans .tbl{overflow-x:auto;margin-top:40px}
+.plans table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.plans th,.plans td{text-align:left;padding:15px 18px 15px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.plans thead th{font-size:clamp(21px,2.4vw,28px);font-weight:600;border-bottom:3px solid var(--ink)}.plans tbody th{font-weight:500;width:40%}
+.plans td:last-child{font-weight:600}
+@media(max-width:560px){.plans th,.plans td{padding-right:12px;font-size:16px}}
+</style>
+<section class="band plans" id="plans"><div class="in">
+  <h2>Free to use, one payment for more</h2>
+  <p class="dim">The PC app is free with everything in it. Pro is a one-time purchase in the phone app, without a subscription.</p>
+  <div class="tbl"><table>
+    <thead><tr><td></td><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Picture sent to the PC</th><td>720p, 30 fps</td><td>Up to 4K, 60 fps</td></tr>
+    <tr><th scope="row">Focus, exposure and white balance</th><td>Automatic</td><td>Automatic or manual</td></tr>
+    <tr><th scope="row">Recording on the phone</th><td>1080p</td><td>Up to 4K</td></tr>
+    <tr><th scope="row">Your own LUT on the phone</th><td>No</td><td>Yes</td></tr>
+    <tr><th scope="row">Scenes, prompter, editor, secret hiding</th><td>Yes</td><td>Yes</td></tr>
+    <tr><th scope="row">Encrypted pairing, no ads</th><td>Yes</td><td>Yes</td></tr>
+    </tbody></table></div>
+  <p class="dim">4K, 60 fps and manual controls also depend on your phone's camera.</p>
+</div></section>
+
 <section class="band" id="get"><div class="in">
   <h2>Install it on the PC, then on the phone</h2>
-  <p class="dim" id="relnote">Version 0.5.0 is an early preview, and its first public release is being prepared. You need the phone app and one PC app.</p>
+  <p class="dim" id="relnote">Version __VERSION__ is an early preview, and its first public release is being prepared. You need the phone app and one PC app.</p>
   <div class="os" id="os"></div>
 </div></section>
 
 <style>
-.faq{background:var(--plane)}.faq .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:36px 60px}
+.faq{border-top:1px solid var(--line)}.faq .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:36px 60px}
 .faq details{border-top:1px solid var(--line);padding:4px 0}.faq details:last-child{border-bottom:1px solid var(--line)}
 .faq summary{min-height:56px;display:flex;align-items:center;font-size:19px;font-weight:600;cursor:pointer}.faq details p{margin:0 0 18px}
-footer{background:#1b1e25;color:#eceef1;overflow:hidden}
-footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:26px 40px}
-footer img{width:clamp(110px,16vw,190px);margin-right:auto}
-footer h2{flex:1 1 420px}footer .btn{background:#fff;color:#1b1e25}footer p{flex-basis:100%;color:#a9b2bd;font-size:15px;max-width:none}
+</style>
+<style>
 #dial{position:fixed;z-index:15;right:-176px;top:50%;width:240px;height:240px;margin-top:-120px;display:none}
 #dial circle{fill:var(--bg);stroke:var(--slate);stroke-width:5}#dial line{stroke:var(--slate)}
 #dial .ix{fill:var(--red);stroke:none}
@@ -282,8 +325,8 @@ footer h2{flex:1 1 420px}footer .btn{background:#fff;color:#1b1e25}footer p{flex
 @media(max-width:760px){.faq .in{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band faq"><div class="in"><h2>Good to know</h2><div>
-  <details open><summary>Does anything go to the cloud?</summary><p>Only if you choose to go live. Otherwise picture and sound travel just between your phone and your PC. Background blur, eye contact, secret hiding and captions run on your own computer.</p></details>
-  <details><summary>Is it open source?</summary><p>The PC app is, under the GNU GPL version 3, so anyone can check what happens to your picture and your screen. So is the protocol between phone and PC. The phone app is not open source.</p></details>
+  <details open><summary>Does anything go to the cloud?</summary><p>Only if you choose to go live. Otherwise picture and sound travel just between your phone and your PC. Background blur, eye contact, secret hiding and captions run on your own computer. The <a href="privacy.html">privacy policy</a> has the details.</p></details>
+  <details><summary>Is it open source?</summary><p>The PC app is, under the GNU GPL version 3, <a href="__REPO__">on GitHub</a>, so anyone can check what happens to your picture and your screen. So is the protocol between phone and PC. The phone app is not open source.</p></details>
   <details><summary>What does it cost?</summary><p>The PC app is free, with every feature. The phone app sends 720p for free. One payment for Pro, without a subscription, adds higher resolutions, 60 fps, manual controls and your own LUTs.</p></details>
   <details><summary>Which phones work?</summary><p>Android 8 or newer. Manual ISO, shutter and focus, 60 fps and 4K depend on what the phone's camera offers.</p></details>
   <details><summary>Does the microphone need anything extra?</summary><p>Not on Linux. On Windows you also install VB-CABLE, because Windows accepts virtual microphones only from signed drivers.</p></details>
@@ -291,13 +334,20 @@ footer h2{flex:1 1 420px}footer .btn{background:#fff;color:#1b1e25}footer p{flex
   <details><summary>When is macOS coming?</summary><p>It is the next platform planned. There is no date yet.</p></details>
 </div></div></section>
 </main>
-<footer class="band"><div class="in"><img src="__MARK_LIGHT__" alt="FokalDesk"><h2>The camera you need is already in your pocket</h2><a class="btn" href="#get">Get FokalDesk</a><p>FokalDesk 0.5.0 preview. Meet, Zoom, Discord, OBS, Windows, macOS and Android are trademarks of their owners.</p></div></footer>
+<style>
+footer{background:#1b1e25;color:#eceef1;overflow:hidden}
+footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:26px 40px}
+footer img{width:clamp(110px,16vw,190px);margin-right:auto}
+footer h2{flex:1 1 420px}footer .btn{background:#fff;color:#1b1e25}footer p{flex-basis:100%;color:#a9b2bd;font-size:15px;max-width:none;margin:0}
+footer nav{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 28px}footer nav a{padding:11px 0;text-underline-offset:4px}
+</style>
+<footer class="band"><div class="in"><img src="__MARK_LIGHT__" alt="FokalDesk"><h2>The camera you need is already in your pocket</h2><a class="btn" href="#get">Get FokalDesk</a><nav aria-label="More"><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms and refunds</a><a href="support.html">Help and support</a><a href="__REPO__">Source code</a></nav><p>FokalDesk __VERSION__ preview. Meet, Zoom, Discord, OBS, Windows, macOS and Android are trademarks of their owners.</p></div></footer>
 <svg id="dial" viewBox="-120 -120 240 240" aria-hidden="true"></svg>
 
 <script>
 {
-// Set this to your repository, such as "https://github.com/you/fokaldesk", once the first release is out.
-const REPO = "";
+// Set in build.py
+const REPO = "__REPO__", RELEASED = __RELEASED__, PLAY = "__PLAY__";
 const $ = i => document.getElementById(i), calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
 const press = (box, b) => box.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
@@ -401,15 +451,23 @@ let tapped = false; const six = () => { const n = String(crypto.getRandomValues(
 function pairUp() { const a = six(); let b = a; while (tapped && b === a) b = six(); $("ca").textContent = a; $("cb").textContent = b; $("mid").hidden = !tapped; $("tap").textContent = tapped ? "Remove them" : "Put someone in between"; $("verdict").textContent = tapped ? "The codes differ, so you cancel. A guess would match once in a million tries." : "The codes match. The connection is private."; }
 $("tap").addEventListener("click", () => { tapped = !tapped; pairUp(); }); $("again").addEventListener("click", pairUp); pairUp();
 
+// ---- the real app
+const SHOTS = [
+  {n: "Check for secrets", f: "editor", t: "Record first, tidy up later. The editor reads the finished video, lists each token, address and card number it finds, and covers it from just before it appears. Watch the result once, because text recognition can miss things.", a: "The FokalDesk editor. A recorded terminal with an IP address and a token covered, and a list of both findings"},
+  {n: "Make a reel", f: "reel", t: "One click puts the screen on top and your face below, in 9:16. Trim it, correct the captions and save. The original is always kept.", a: "The FokalDesk editor with the same recording as a vertical reel, the terminal above and the presenter below"}];
+$("rtabs").innerHTML = SHOTS.map(x => `<button type="button">${x.n}</button>`).join("");
+const shot = i => { const x = SHOTS[i]; $("rimg").src = `img/${x.f}.webp`; $("rimg").alt = x.a; $("rtext").textContent = x.t; press($("rtabs"), $("rtabs").children[i]); };
+[...$("rtabs").children].forEach((b, i) => b.addEventListener("click", () => shot(i))); shot(0);
+
 // ---- downloads
 const OS = [
   {n: "Android", d: "Android 8 or newer", s: "Google Play, soon", t: "The phone app is being tested before it opens on Google Play. It is free, and one payment for Pro adds 1080p and 4K, 60 fps, manual controls and your own LUTs.", k: /android/i, soon: 1},
-  {n: "Linux", d: "Kali, Debian and Ubuntu, 64-bit", s: "Preview", t: "The package includes everything but the camera driver, which it installs for you:", c: "sudo apt install ./fokaldesk_0.5.0_amd64.deb", k: /linux|x11/i},
-  {n: "Windows", d: "Windows 10 version 1809 or newer, 64-bit", s: "Preview", t: "Run FokalDesk-0.5.0-windows-setup.exe, then add adb if you want to connect by USB:", c: "winget install Google.PlatformTools", k: /windows/i},
+  {n: "Linux", d: "Kali, Debian and Ubuntu, 64-bit", s: "Preview", t: "The package includes everything but the camera driver, which it installs for you:", c: "sudo apt install ./fokaldesk___VERSION___amd64.deb", k: /linux|x11/i},
+  {n: "Windows", d: "Windows 10 version 1809 or newer, 64-bit", s: "Preview", t: "Run FokalDesk-__VERSION__-windows-setup.exe, then add adb if you want to connect by USB:", c: "winget install Google.PlatformTools", k: /windows/i},
   {n: "macOS", d: "Apple silicon and Intel planned", s: "Coming next", t: "A native virtual camera, screen scenes and the same studio are planned. Your phone app will not need to change."}];
 const ua = navigator.userAgent, mine = OS.find(o => o.k && o.k.test(ua)) || (/mac/i.test(ua) ? OS[3] : OS[1]);
-$("os").innerHTML = OS.map(o => `<details${o === mine ? " open" : ""}><summary><b>${o.n}</b><span class="dim">${o.d}</span><i${o.c || o.soon ? "" : ' class="next"'}>${o.s}</i></summary><div class="body"><p style="margin:0">${o.t}</p>${o.c ? `<div class="cmd"><code>${o.c}</code><button type="button">Copy</button></div>` : ""}${REPO && o.c ? `<div><a class="btn" href="${REPO}/releases/latest">Download for ${o.n}</a></div>` : ""}</div></details>`).join("");
-if (REPO) $("relnote").textContent = "You need the phone app and one PC app. These are early previews.";
+$("os").innerHTML = OS.map(o => `<details${o === mine ? " open" : ""}><summary><b>${o.n}</b><span class="dim">${o.d}</span><i${o.c || o.soon ? "" : ' class="next"'}>${o.s}</i></summary><div class="body"><p style="margin:0">${o.t}</p>${o.c ? `<div class="cmd"><code>${o.c}</code><button type="button">Copy</button></div>` : ""}${RELEASED && o.c ? `<div><a class="btn" href="${REPO}/releases/latest">Download for ${o.n}</a></div>` : ""}${PLAY && o.soon ? `<div><a class="btn" href="${PLAY}">Open Google Play</a></div>` : ""}</div></details>`).join("");
+if (RELEASED) $("relnote").textContent = "You need the phone app and one PC app. These are early previews.";
 $("os").addEventListener("click", async e => { const b = e.target.closest("button"); if (!b) return; try { await navigator.clipboard.writeText(b.previousSibling.textContent); b.textContent = "Copied"; } catch { const r = document.createRange(); r.selectNodeContents(b.previousSibling); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "Selected"; } setTimeout(() => b.textContent = "Copy", 1600); });
 
 // ---- the ring at the edge turns with the page

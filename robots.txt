@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://fokaldesk.touhidshaikh.com/sitemap.xml

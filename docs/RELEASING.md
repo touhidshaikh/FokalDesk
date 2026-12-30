@@ -34,4 +34,8 @@ The .deb includes the OBS plugin when `libobs-dev` is installed while building.
 
 - Create the repository from this folder only. Never add the Android project to it, not even once: history keeps everything.
 - Turn on **Private vulnerability reporting** under Settings, Security, since `SECURITY.md` points there.
-- Put the repository's address into `REPO` in `website/src.html` and run `website/build.py`.
+- The website's pages are built into the top folder: edit `website/src.html` or `website/pages/`, then run `python website/build.py` and commit the result.
+
+## After the first release
+
+Set `RELEASED = True` in `website/build.py`, build and push: the download buttons appear. Set `PLAY` once the app is public on Google Play.
