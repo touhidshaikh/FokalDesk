@@ -1,5 +1,6 @@
 """Streams straight to YouTube, Twitch or any RTMP server."""
-import json, re, threading, time
+import json, re, socket, threading, time
+from urllib.parse import urlsplit
 
 from .recorder import Recorder
 
@@ -44,6 +45,13 @@ def address(L, key):
     return base + "/" + key if key else base
 
 
+def reachable(url):
+    """Raises OSError quickly when nobody answers. FFmpeg can take its whole time limit to notice that on Windows."""
+    u = urlsplit(url)
+    if u.scheme in ("rtmp", "rtmps"):
+        socket.create_connection((u.hostname, u.port or (443 if u.scheme == "rtmps" else 1935)), 5).close()
+
+
 class Live:
     """Never blocks the picture. Reconnects by itself, a little later each time."""
 
@@ -76,6 +84,7 @@ class Live:
         while not self._stop.is_set():
             why = ""
             try:
+                reachable(self.url)
                 r = Recorder(self.url, w, h, fps, fmt="mpegts" if self.url.startswith("srt") else "flv", kbps=kbps)
                 self.rec = r
                 self.since = self.since or time.time()

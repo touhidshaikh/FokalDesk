@@ -1,5 +1,5 @@
 """Auto scenes, plugins, controllers, live streaming, eye contact, OBS feed, backups."""
-import json, os, struct, sys, threading, time
+import json, os, socket, struct, sys, threading, time
 import av, cv2, numpy as np, pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from fokaldesk import autoscene, controllers, engine, gaze, live, outputs, plugins, settings
@@ -76,8 +76,22 @@ def test_go_live(tmp_path, monkeypatch):
     e, p = make(tmp_path, monkeypatch), SimPhone()
     e.stream_keys = live.Keys(tmp_path / "keys.json"); port, got = 19357, {}
 
+    def front():      # FFmpeg's test server takes one connection only, so empty ones (is anybody there?) stop here
+        s = socket.create_server(("127.0.0.1", port))
+        while True:
+            a, _ = s.accept(); first = a.recv(4096)
+            if first: break
+            a.close()
+        b = socket.create_connection(("127.0.0.1", port + 1)); b.sendall(first)
+
+        def pump(x, y):
+            try:
+                while d := x.recv(65536): y.sendall(d)
+            except OSError: pass
+        threading.Thread(target=pump, args=(b, a), daemon=True).start(); pump(a, b); a.close(); b.close(); s.close()
+
     def server():
-        with av.open("rtmp://127.0.0.1:%d/live/abcd-SECRETKEY" % port, options={"listen": "1"}, timeout=20) as c:
+        with av.open("rtmp://127.0.0.1:%d/live/abcd-SECRETKEY" % (port + 1), options={"listen": "1"}, timeout=40) as c:
             for f in c.decode(video=0):
                 got["size"] = (f.width, f.height); got["n"] = got.get("n", 0) + 1
                 if got["n"] >= 40: break
@@ -87,9 +101,9 @@ def test_go_live(tmp_path, monkeypatch):
     e.S["live"].update(server="rtmp://127.0.0.1:%d/live/" % port, kbps=1500); e.stream_keys.set("custom", " abcd-SECRETKEY ")
     assert os.name == "nt" or os.stat(tmp_path / "keys.json").st_mode & 0o77 == 0
     p.ch.send_json(t="cmd", do="live", arg="on"); assert wait(lambda: any("phone cannot" in m for _, m in e.logs)) and e.live is None
-    e.do("live", "on"); assert wait(lambda: any("interrupted" in m for _, m in e.logs))      # nobody listens yet
-    t = threading.Thread(target=server, daemon=True); t.start()
-    assert wait(lambda: got.get("n", 0) >= 40, 30), (got, e.logs[-4:])
+    e.do("live", "on"); assert wait(lambda: any("interrupted" in m for _, m in e.logs)), e.logs[-4:]      # nobody listens yet
+    t = threading.Thread(target=server, daemon=True); t.start(); time.sleep(1); threading.Thread(target=front, daemon=True).start()
+    assert wait(lambda: got.get("n", 0) >= 40, 45), (got, e.logs[-4:])
     assert got["size"] == (640, 360) and e.do("status")["live_stream"] in ("live", "reconnecting")
     t.join(5); e.do("live", "off"); assert e.live is None
     e.stop(); p.close(); assert not any("SECRETKEY" in m for _, m in e.logs) and "SECRETKEY" not in json.dumps(e.S.d)
