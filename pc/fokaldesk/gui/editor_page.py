@@ -3,11 +3,11 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen, QTextCharFormat
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QPlainTextEdit,
-                               QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+                               QProgressBar, QPushButton, QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from .. import editor
+from .. import editor, speech
 from ..settings import media_dir
 from . import theme as T
 from .player import Player
@@ -57,6 +57,9 @@ class Timeline(QWidget):
         shade = QColor(22, 24, 29, 190)
         p.fillRect(QRectF(10, 12, x0 - 10, 36), shade)
         p.fillRect(QRectF(x1, 12, self.width() - 10 - x1, 36), shade)
+        for a, b in e.cuts:       # removed parts
+            r = QRectF(self.x(a), 12, max(1.5, self.x(b) - self.x(a)), 36)
+            p.fillRect(r, QColor(22, 24, 29, 235))
         p.setPen(Qt.NoPen)
         for f in e.findings:      # where something is hidden
             a, b = self.x(f["t0"]), self.x(min(f["t1"], e.length))
@@ -122,6 +125,57 @@ class Timeline(QWidget):
         self.update()
 
 
+class Transcript(QTextEdit):
+    """What was said, as running text. Select words and remove them, and that part of the video goes too."""
+    picked = Signal(int)
+    remove = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setReadOnly(True)
+        self.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        self.setAccessibleName("What was said. Select words and press Delete to cut them out of the video")
+        self.at = []
+
+    def fill(self, edit):
+        spot = self.verticalScrollBar().value()
+        self.clear()
+        self.at = []
+        c, gone, keep, last = self.textCursor(), QTextCharFormat(), QTextCharFormat(), None
+        gone.setFontStrikeOut(True)
+        gone.setForeground(QColor("#69727F"))
+        keep.setForeground(QColor(T.TEXT))
+        for w in edit.notes["words"]:
+            if last is not None:
+                c.insertText("\n" if w["t"] - last > 1.5 else " ", keep)
+            a = c.position()
+            c.insertText(w["w"], gone if edit.is_cut((w["t"] + w["e"]) / 2) else keep)
+            self.at.append((a, c.position()))
+            last = w["e"]
+        self.verticalScrollBar().setValue(spot)
+
+    def chosen(self):
+        """(first, last) word of the selection, or None"""
+        c = self.textCursor()
+        a, b = c.selectionStart(), c.selectionEnd()
+        hit = [i for i, (x, y) in enumerate(self.at) if x < b and y > a]
+        return (hit[0], hit[-1]) if hit and a != b else None
+
+    def mouseReleaseEvent(self, ev):
+        super().mouseReleaseEvent(ev)
+        if not self.textCursor().hasSelection():
+            p = self.textCursor().position()
+            n = next((i for i, (a, b) in enumerate(self.at) if a <= p <= b), None)
+            if n is not None:
+                self.picked.emit(n)
+
+    def keyPressEvent(self, ev):
+        if ev.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            self.remove.emit()
+        else:
+            super().keyPressEvent(ev)
+
+
 class EditorPage(QWidget):
     done = Signal(str, object, object)
 
@@ -129,7 +183,7 @@ class EditorPage(QWidget):
         super().__init__()
         self.setObjectName("root")
         self.win, self.S, self.edit, self.player, self.job = win, win.S, None, None, editor.Job()
-        self.drawing, self.saved = "", None
+        self.drawing, self.saved, self.undo = "", None, []
         self.done.connect(self.on_done)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -153,7 +207,7 @@ class EditorPage(QWidget):
         b.clicked.connect(self.choose)
         h.addWidget(b)
         v.addLayout(h)
-        v.addWidget(label("Trim, make a reel, add captions, and check for secrets before you publish. The original is always kept.", dim=True))
+        v.addWidget(label("Trim, cut by deleting words, make a reel, add captions, and check for secrets before you publish. The original is always kept.", dim=True))
         self.recent = QListWidget()
         self.recent.setAccessibleName("Recent recordings")
         self.recent.itemActivated.connect(lambda i: self.open(i.data(Qt.UserRole)))
@@ -191,7 +245,7 @@ class EditorPage(QWidget):
         except Exception as e:
             self.win.toast("Could not open %s: %s" % (Path(path).name, e), "error")
             return
-        self.saved = None
+        self.saved, self.undo = None, []
         self.player = Player(self.edit)
         self.player.frame.connect(self.on_frame)
         self.player.stopped.connect(lambda: self.b_play.setText("Play"))
@@ -331,6 +385,27 @@ class EditorPage(QWidget):
         v.addWidget(self.finds)
         self.b_pixel = switch("Pixels instead of a block", self.set_style, "A solid block cannot be reversed")
 
+        v.addWidget(label("Cut by text", sect=True))
+        self.text_note = label("", dim=True)
+        v.addWidget(self.text_note)
+        self.script = Transcript()
+        self.script.setFixedHeight(170)
+        self.script.picked.connect(lambda n: self.seek(self.edit.notes["words"][n]["t"]))
+        self.script.remove.connect(self.cut_words)
+        self.script.selectionChanged.connect(self.sync_cut)
+        v.addWidget(self.script)
+        self.b_cut, self.b_undo, self.b_listen = QPushButton("Remove selected"), QPushButton("Undo"), QPushButton("Write down what was said")
+        self.b_cut.clicked.connect(self.cut_words)
+        self.b_undo.clicked.connect(self.uncut)
+        self.b_listen.clicked.connect(self.transcribe)
+        pair(self.b_listen)
+        pair(self.b_cut, self.b_undo)
+        self.b_pause, self.b_um = QPushButton("Remove pauses"), QPushButton("Remove um and uh")
+        self.b_pause.setToolTip("Every pause longer than a second is shortened to half a second")
+        self.b_pause.clicked.connect(self.cut_pauses)
+        self.b_um.clicked.connect(self.cut_ums)
+        pair(self.b_pause, self.b_um)
+
         v.addWidget(label("Captions", sect=True))
         self.cap_note = label("", dim=True)
         v.addWidget(self.cap_note)
@@ -396,7 +471,7 @@ class EditorPage(QWidget):
     def show_time(self, t):
         e = self.edit
         if e:
-            self.time.setText("%s   <span style='color:%s'>%s selected</span>" % (clock(t), T.DIM, clock(e.end - e.start)))
+            self.time.setText("%s   <span style='color:%s'>%s selected</span>" % (clock(t), T.DIM, clock(e.kept())))
 
     def seek(self, t):
         if self.player:
@@ -467,9 +542,65 @@ class EditorPage(QWidget):
         kinds, custom = list(editor.KINDS)[:5], D["custom"]
         self.job.start("Checking for secrets", lambda p, s: editor.scan(e.path, kinds, custom, p, s), lambda r, err: self.done.emit("scan", r, err))
 
-    def transcribe(self):
+    # -- cutting ------------------------------------------------------------------------
+    def changed(self, before, say):
+        e = self.edit
+        if e.cuts == before:
+            self.win.toast("Nothing to remove")
+            return
+        self.undo.append(before)
+        e.regroup()
+        self.fill_cues()
+        self.sync()
+        self.line.update()
+        self.redraw()
+        self.win.toast(say)
+
+    def cut_words(self):
+        e, r = self.edit, self.script.chosen()
+        if not r:
+            self.win.toast("Select the words to remove first")
+            return
+        before, w = [list(c) for c in e.cuts], e.notes["words"][r[0]:r[1] + 1]
+        a, b = e.word_span(*r)
+        self.player.play(False)
+        self.b_play.setText("Play")
+        if all(e.is_cut((x["t"] + x["e"]) / 2) for x in w):
+            e.uncut(a, b)
+            self.changed(before, "Brought back")
+        else:
+            e.cut(a, b)
+            self.changed(before, "Removed %.1f seconds" % (b - a))
+
+    def cut_ums(self):
+        e = self.edit
+        before, n = [list(c) for c in e.cuts], e.fillers()
+        for i in n:
+            e.cut(*e.word_span(i, i))
+        self.changed(before, "Removed %d" % len(n))
+
+    def cut_pauses(self):
         p = self.edit.path
-        self.job.start("Writing captions", lambda pr, s: editor.transcribe(p, pr, s), lambda r, err: self.done.emit("words", r, err))
+        self.job.start("Looking for pauses", lambda pr, s: editor.quiet(p, 1.0, 0.25, pr, s), lambda r, err: self.done.emit("pauses", r, err))
+
+    def uncut(self):
+        if self.undo:
+            self.edit.cuts = self.undo.pop()
+            self.edit.regroup()
+            self.fill_cues()
+            self.sync()
+            self.line.update()
+            self.redraw()
+
+    def sync_cut(self):
+        e, r = self.edit, self.script.chosen()
+        self.b_cut.setEnabled(bool(r))
+        w = e.notes["words"][r[0]:r[1] + 1] if e and r else []
+        self.b_cut.setText("Bring back" if w and all(e.is_cut((x["t"] + x["e"]) / 2) for x in w) else "Remove selected")
+
+    def transcribe(self):
+        p, lang = self.edit.path, self.S["overlay"]["caption_lang"]
+        self.job.start("Writing captions", lambda pr, s: editor.transcribe(p, pr, s, lang=lang), lambda r, err: self.done.emit("words", r, err))
 
     def save(self):
         e = self.edit
@@ -486,19 +617,18 @@ class EditorPage(QWidget):
         e = self.edit
         f, _ = QFileDialog.getSaveFileName(self, "Save captions", str(e.path.with_suffix(".srt")), "Subtitles (*.srt)")
         if f:
-            Path(f).write_text(editor.srt(e.cues, e.start, e.end), encoding="utf-8")
+            Path(f).write_text(e.srt(), encoding="utf-8")
             self.win.toast("Saved " + Path(f).name)
 
     def chapters(self):
         e = self.edit
-        ch = editor.chapters(e.notes, e.length, e.start, e.end)
-        self.chap.setPlainText(editor.chapter_text(ch))
+        self.chap.setPlainText(editor.chapter_text(e.chapters()))
 
     def on_done(self, what, r, err):
         if self.edit is None:
             return
         if err:
-            self.win.toast({"scan": "Secret check", "words": "Captions", "export": "Saving"}[what] + ": " + err, "warn" if err == "Stopped" else "error")
+            self.win.toast({"scan": "Secret check", "words": "Captions", "export": "Saving", "pauses": "Pauses"}[what] + ": " + err, "warn" if err == "Stopped" else "error")
         elif what == "scan":
             self.edit.findings = [f for f in self.edit.findings if f["kind"] == "manual"] + r
             self.edit.scanned = True
@@ -506,10 +636,16 @@ class EditorPage(QWidget):
             self.redraw()
         elif what == "words":
             self.edit.notes["words"] = r
-            self.edit.cues, self.edit.burn = editor.group(r), bool(r)
+            self.edit.cues, self.edit.burn = [], bool(r)
+            self.edit.regroup()
             self.b_burn.setChecked(self.edit.burn)
             self.fill_cues()
             self.redraw()
+        elif what == "pauses":
+            before, was = [list(c) for c in self.edit.cuts], self.edit.kept()
+            for a, b in r:
+                self.edit.cut(a, b)
+            self.changed(before, "Removed %d pauses, %s in total" % (len(r), clock(was - self.edit.kept())))
         else:
             self.saved = Path(r)
             self.win.toast("Saved " + self.saved.name)
@@ -536,6 +672,7 @@ class EditorPage(QWidget):
         self.redraw()
 
     def fill_cues(self):
+        self.script.fill(self.edit)
         self.cues.blockSignals(True)
         self.cues.clear()
         for n, c in enumerate(self.edit.cues):
@@ -569,8 +706,18 @@ class EditorPage(QWidget):
                               ("%d covered. Click one to see it." % n if e.findings else "Nothing was found.") +
                               " Text recognition can miss things, so watch the result once before you publish.")
         self.b_scan.setText("Check again" if e.scanned else "Check for secrets")
-        self.b_burn.parentWidget()
-        self.cap_note.setText("Double-click a line to correct it." if e.cues else "English, transcribed on this computer. The first use downloads a speech model of about 40 MB.")
+        said = bool(e.notes["words"])
+        self.text_note.setText("Select words and press Delete. That part of the video goes too, and the original file stays whole." if said else
+                               "Write down what was said, then delete words to cut the video." if e.sound else "This video has no sound.")
+        self.script.setVisible(said)
+        self.b_listen.setVisible(e.sound and not said)
+        self.b_cut.setVisible(said)
+        self.b_um.setVisible(bool(e.fillers()))
+        self.b_pause.setVisible(e.sound)
+        self.b_undo.setVisible(bool(self.undo))
+        self.sync_cut()
+        self.cap_note.setText("Double-click a line to correct it." if e.cues else "%s, transcribed on this computer. The first use downloads a speech model of about 40 MB. The language is under Scenes."
+                              % speech.LANGS.get(self.S["overlay"]["caption_lang"], ("English",))[0])
         self.b_words.setText("Write again" if e.cues else "Write captions")
         self.b_words.setEnabled(e.sound)
         self.b_srt.setVisible(bool(e.cues))
@@ -583,8 +730,8 @@ class EditorPage(QWidget):
 
     def tick(self):
         j, busy = self.job, self.job.running
-        for b in (self.b_scan, self.b_words, self.b_save):
-            b.setEnabled(not busy and (b is not self.b_words or bool(self.edit and self.edit.sound)))
+        for b in (self.b_scan, self.b_words, self.b_save, self.b_pause, self.b_listen):
+            b.setEnabled(not busy and (b not in (self.b_words, self.b_pause, self.b_listen) or bool(self.edit and self.edit.sound)))
         self.bar.setVisible(busy)
         self.b_stop.setVisible(busy)
         self.b_show.setVisible(bool(self.saved) and not busy)

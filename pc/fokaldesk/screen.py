@@ -5,6 +5,8 @@ import cv2
 import numpy as np
 
 from . import plat
+from .hidewin import HiddenWindows
+from .terminal import TermDemo
 
 
 class Keys:
@@ -113,6 +115,7 @@ class Screen:
         self.monitor, self.fps = 1, 30
         self.zoom_on, self.level, self.clicks = False, 2.0, True
         self.redactor = None
+        self.hidden, self.term = HiddenWindows(), TermDemo()
         self.error = ""
         self._z = np.array([0.5, 0.5, 1.0])
         self._ring = 0.0
@@ -195,9 +198,10 @@ class Screen:
                         im = cast.frame.copy()
                         if self.redactor:
                             im = self.redactor.process(im)
-                        self.frame = im
+                        self.term.feed(im)
+                        self.frame = self._zoom(im, 0.5, 0.5, False)
                         self.no += 1
-                        self.error = "Zoom to the cursor needs an X11 session" if self.zoom_on else ""
+                        self.error = "Zoom to the cursor needs an X11 session" if self.zoom_on else self.term.error
                 time.sleep(max(0.001, 1 / self.fps - (time.time() - t)))
         finally:
             cast.close()
@@ -210,17 +214,31 @@ class Screen:
             while self._run:
                 t = time.time()
                 m = s.monitors[min(self.monitor, len(s.monitors) - 1)]
+                try:
+                    cover = list(self.hidden.areas())
+                except OSError as e:
+                    self.frame, self.error = None, str(e)
+                    time.sleep(0.5)
+                    continue
                 im = cv2.cvtColor(np.frombuffer(s.grab(m).raw, np.uint8).reshape(m["height"], m["width"], 4),
                                   cv2.COLOR_BGRA2BGR)
-                for x0, y0, x1, y1 in self.masks():
+                try:           # again after the picture was taken, in case one opened or moved meanwhile
+                    cover += self.hidden.areas()
+                except OSError as e:
+                    self.frame, self.error = None, str(e)
+                    continue
+                self.error = self.term.error
+                for x0, y0, x1, y1 in list(self.masks()) + cover:
                     im[max(0, y0 - m["top"]):max(0, y1 - m["top"]), max(0, x0 - m["left"]):max(0, x1 - m["left"])] = (46, 38, 34)
                 x, y, down = pointer()
+                behind = any(x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1 in cover)
                 x, y = x - m["left"], y - m["top"]
                 if self.redactor:
                     im = self.redactor.process(im)
-                if 0 <= x < m["width"] and 0 <= y < m["height"]:
+                self.term.feed(im)
+                if 0 <= x < m["width"] and 0 <= y < m["height"] and not behind:
                     self._cursor(im, x, y, down)
-                self.frame = self._zoom(im, x / m["width"], y / m["height"])
+                self.frame = self._zoom(im, x / m["width"], y / m["height"], self.zoom_on)
                 self.no += 1
                 time.sleep(max(0.001, 1 / self.fps - (time.time() - t)))
 
@@ -232,8 +250,14 @@ class Screen:
         cv2.fillPoly(im, [p], (255, 255, 255), cv2.LINE_AA)
         cv2.polylines(im, [p], True, (20, 20, 20), 1, cv2.LINE_AA)
 
-    def _zoom(self, im, cx, cy):
-        s = 1 / self.level if self.zoom_on else 1.0
+    def _zoom(self, im, cx, cy, on):
+        """The command being typed wins over the cursor."""
+        at = self.term.focus()
+        if at:
+            (cx, cy), on = at, True
+        s = 1 / self.level if on else 1.0
+        if not on and not self.zoom_on:       # zoom out from where it was, not from the cursor
+            cx, cy = self._z[:2]
         self._z += 0.16 * (np.array([cx, cy, s]) - self._z)
         s = float(np.clip(self._z[2], 0.1, 1))
         if s > 0.995:

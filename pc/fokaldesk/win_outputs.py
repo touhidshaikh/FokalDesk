@@ -11,8 +11,9 @@ from pathlib import Path
 import numpy as np
 
 LABEL, CLEAN_LABEL = "FokalDesk Camera", "FokalDesk Clean"
-DLLS = {LABEL: "fokaldesk_camera", CLEAN_LABEL: "fokaldesk_clean"}
-CLSID = {LABEL: "{4C6E1D7A-9B52-4F0E-8A35-F0CA1DE5C001}", CLEAN_LABEL: "{4C6E1D7A-9B52-4F0E-8A35-F0CA1DE5C002}"}
+PHONE_LABELS = ("FokalDesk Phone 1", "FokalDesk Phone 2")
+DLLS = {LABEL: "fokaldesk_camera", CLEAN_LABEL: "fokaldesk_clean", PHONE_LABELS[0]: "fokaldesk_phone1", PHONE_LABELS[1]: "fokaldesk_phone2"}
+CLSID = {l: "{4C6E1D7A-9B52-4F0E-8A35-F0CA1DE5C00%d}" % (i + 1) for i, l in enumerate(DLLS)}
 CABLES = (("CABLE Input", "CABLE Output"), ("VoiceMeeter Input", "VoiceMeeter Output"), ("Voicemeeter Input", "Voicemeeter Out B1"))
 _open = {}
 

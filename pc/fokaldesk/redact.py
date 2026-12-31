@@ -56,14 +56,26 @@ class Reader:
     _lock = threading.Lock()
 
     @classmethod
+    def _load(cls):
+        if cls._engine is None:
+            import logging
+            from rapidocr import RapidOCR
+            cls._engine = RapidOCR(params={"Global.log_level": "error"})
+            logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+
+    @classmethod
+    def read_line(cls, img):
+        """Text of a picture that holds exactly one line. Many times faster than read()."""
+        with cls._lock:
+            cls._load()
+            r = cls._engine(img, use_det=False, use_cls=False, use_rec=True)
+        return r.txts[0] if r.txts and r.scores[0] > 0.6 else ""
+
+    @classmethod
     def read(cls, img):
         """-> [(text, (x0, y0, x1, y1), [(word, (x0, x1)), ...])]"""
         with cls._lock:
-            if cls._engine is None:
-                import logging
-                from rapidocr import RapidOCR
-                cls._engine = RapidOCR(params={"Global.log_level": "error"})
-                logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+            cls._load()
             r = cls._engine(img, return_word_box=True, use_cls=False)
         out = []
         if r.boxes is None:

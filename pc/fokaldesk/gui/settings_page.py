@@ -2,17 +2,17 @@
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QPlainTextEdit, QPushButton,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QPlainTextEdit, QPushButton,
                                QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import __version__, controllers, plat, plugins, settings
+from .. import __version__, controllers, doctor, plat, plugins, report, settings, updates
 from ..look import ASSETS
 from ..screen import on_wayland
 from . import theme as T
 from .widgets import Form, Switch, label
 
 HOTKEYS = [("scene1", "Camera scene"), ("scene2", "Screen scene"), ("scene3", "Picture in picture"), ("scene4", "Side by side"), ("mute", "Mute"),
-           ("record", "Record"), ("replay", "Save replay"), ("cut", "Cut camera"), ("zoom", "Zoom to the cursor"), ("mark", "Add a chapter mark")]
+           ("record", "Record"), ("replay", "Save replay"), ("cut", "Cut camera"), ("zoom", "Zoom to the cursor"), ("mark", "Add a chapter mark"), ("terminal", "Terminal mode")]
 ACT = {"scene1": "scene 1", "scene2": "scene 2", "scene3": "scene 3", "scene4": "scene 4"}
 
 
@@ -73,7 +73,7 @@ class SettingsPage(QWidget):
         sv.setSpacing(2)
         self.stack, self.names, g = QStackedWidget(), [], QButtonGroup(self)
         for i, (name, make, resets) in enumerate((("General", self.general, True), ("Privacy", self.privacy, True), ("Outputs", self.outputs, True),
-                                                  ("Phones", self.phones, True), ("Shortcuts", self.shortcuts, False),
+                                                  ("Phones", self.phones, True), ("Apps", self.apps, False), ("Shortcuts", self.shortcuts, False),
                                                   ("Controllers", self.controllers, True), ("Plugins", self.plugins_, False),
                                                   ("Setup check", self.check, False), ("About", self.about, False))):
             b = QPushButton(name)
@@ -142,6 +142,8 @@ class SettingsPage(QWidget):
         f.row("Start when I log in", s, "Starts minimised, with the camera closed")
         f.toggle("general.reconnect", "Connect to my phone by itself", "When a paired phone appears on Wi-Fi or USB")
         f.toggle("general.confirm", "Ask before quitting", "Only while you record, are live, or an app uses the camera")
+        f.toggle("general.updates", "Tell me about new versions", "Asks GitHub once a day. It sees your internet address and nothing else")
+        self.buttons(f, ("Look now", lambda: self.win.look_for_updates(True)), ("Show the first steps again", self.win.welcome))
         f.section("Recordings")
         w = QWidget()
         h = QHBoxLayout(w)
@@ -188,13 +190,23 @@ class SettingsPage(QWidget):
         f.toggle("record.notes", "Save editor notes with recordings", "Scene changes, chapter marks and, if live captions are on, the words you said. "
                                                                  "A small file next to the video")
         f.section("What leaves this computer", "Nothing, unless you go live. The phone link is encrypted, and text recognition, captions and eye contact "
-                                               "run here. The only downloads are the speech model for captions, once.")
+                                               "run here. FokalDesk goes online only for the speech model of a caption language, once, and to look "
+                                               "for new versions if you turned that on.")
 
     def outputs(self, f):
         f.combo("output.height", "Resolution", [(720, "720p"), (1080, "1080p"), (1440, "1440p"), (2160, "4K")], "For apps, recordings and live streams")
         f.combo("output.fps", "Frame rate", [(24, "24 fps"), (30, "30 fps"), (60, "60 fps")])
         f.section("More outputs")
         f.toggle("output.clean", "Second camera without overlays", "Named FokalDesk Clean")
+        f.toggle("output.phones", "A camera for each phone", "Named FokalDesk Phone 1 and 2. With your look, without scenes and overlays. "
+                                                             "Use USB for at least one of the phones")
+        n = f.add(label("The first time, run the FokalDesk installer again and tick the extra cameras." if plat.WINDOWS else
+                        "The first time, the camera driver needs two more cameras: close every app that uses the camera, quit FokalDesk, "
+                        "then run <b>fokaldesk doctor --fix</b> in a terminal.", dim=True))
+        f._bind("output.phones", n.setVisible)
+        sw = self.buttons(f, ("Swap Phone 1 and 2", self.e.swap))[0]
+        f._bind("output.phones", sw.parentWidget().setVisible)
+        f._bind("output.phones", lambda _: self.win.run_doctor() if hasattr(self.win, "doc") else None)
         if not plat.WINDOWS:
             f.toggle("output.pipewire", "PipeWire camera", "For apps that use the camera portal, such as Flatpaks")
             f.toggle("output.obs", "OBS source", "Picture and sound straight into OBS, without the virtual camera. Needs the FokalDesk plugin for OBS")
@@ -206,6 +218,71 @@ class SettingsPage(QWidget):
         self.win.paired = QVBoxLayout()
         f.L.addLayout(self.win.paired)
         self.win.show_paired()
+
+    def apps(self, f):
+        f.section("Different settings for each app", "While an app uses the camera or microphone, its settings apply. Afterwards yours come back")
+        f.toggle("apps.on", "Change settings by app")
+        if plat.WINDOWS:
+            f.add(label("Windows only tells which app uses the microphone, so an app that uses the camera alone is not recognised.", dim=True))
+        self.app_rows = QVBoxLayout()
+        f.L.addLayout(self.app_rows)
+        f._bind("apps.rules", self.fill_apps)
+        f.section("Add an app")
+        self.a_app = QComboBox()
+        self.a_app.setEditable(True)
+        self.a_app.setInsertPolicy(QComboBox.NoInsert)
+        self.a_app.lineEdit().setPlaceholderText("zoom, obs, firefox")
+        self.a_app.showPopup = lambda: (self.seen_apps(), QComboBox.showPopup(self.a_app))
+        self.a_scene, self.a_bg, self.a_name = QComboBox(), QComboBox(), QComboBox()
+        self.a_scene.showPopup = lambda: (self.scene_names(), QComboBox.showPopup(self.a_scene))
+        self.scene_names()
+        for c, opts in ((self.a_bg, (("Leave as it is", ""), ("Blur", "blur"), ("No blur or picture", "none"))),
+                        (self.a_name, (("Leave as it is", None), ("Show", True), ("Hide", False)))):
+            for t, v in opts:
+                c.addItem(t, v)
+        for t, c in (("App", self.a_app), ("Scene", self.a_scene), ("Background", self.a_bg), ("Name tag", self.a_name)):
+            c.setFixedWidth(190)
+            c.setAccessibleName(t)
+            f.row(t, c)
+        self.buttons(f, ("Add", self.add_app))
+
+    def seen_apps(self):
+        t = self.a_app.currentText()
+        self.a_app.clear()
+        self.a_app.addItems(sorted(self.e.seen_apps - {"an app"}) or ["zoom", "obs", "firefox", "chrome", "teams"])
+        self.a_app.setCurrentText(t)
+
+    def scene_names(self):
+        now = self.a_scene.currentData()
+        self.a_scene.clear()
+        self.a_scene.addItem("Leave as it is", "")
+        for n in self.e.scenes():
+            self.a_scene.addItem(n, n)
+        self.a_scene.setCurrentIndex(max(0, self.a_scene.findData(now)))
+
+    def add_app(self):
+        app = self.a_app.currentText().strip()
+        r = dict(app=app, scene=self.a_scene.currentData(), background=self.a_bg.currentData(), name=self.a_name.currentData())
+        if not app or not (r["scene"] or r["background"] or r["name"] is not None):
+            self.win.toast("Choose an app and at least one setting", "warn")
+            return
+        self.S.set("apps.rules", [x for x in self.S["apps"]["rules"] if x.get("app", "").lower() != app.lower()] + [r])
+        self.S.set("apps.on", True)
+        self.a_app.setCurrentText("")
+
+    def fill_apps(self, rules):
+        self.win.clear(self.app_rows)
+        for r in rules:
+            what = [r.get("scene") or "", {"blur": "blurred background", "none": "plain background"}.get(r.get("background"), ""),
+                    {True: "name tag", False: "no name tag"}.get(r.get("name"), "")]
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 2, 0, 2)
+            h.addWidget(label("%s   <span style='color:%s'>%s</span>" % (r.get("app", ""), T.DIM, ", ".join(filter(None, what)))), 1)
+            b = QPushButton("Remove")
+            b.clicked.connect(lambda _=0, r=r: self.S.set("apps.rules", [x for x in self.S["apps"]["rules"] if x != r]))
+            h.addWidget(b)
+            self.app_rows.addWidget(w)
 
     def shortcuts(self, f):
         if on_wayland():
@@ -392,9 +469,38 @@ class SettingsPage(QWidget):
         f.add(label("The PC app is free software under the GNU General Public License, version 3 or later. You may use, study, share and change it; "
                     "if you pass on a changed version, pass on its source too. It comes without warranty. The phone app, the FokalDesk name and the "
                     "logo are not covered by that licence.", dim=True))
+        f.section("Something wrong?", "Collects the setup check, the log and technical settings, without names, addresses and keys. You read "
+                                      "it first and send it yourself")
+        self.buttons(f, ("Make a bug report", self.bug))
         f.section("Made with")
         f.add(label("FFmpeg, x264 and x265 through PyAV, Qt through PySide6, OpenCV, NumPy, SciPy, RapidOCR and ONNX Runtime, Vosk, MediaPipe models, "
-                    "Softcam, and the Inter typeface. Their licences are in THIRD_PARTY.md.", dim=True))
+                    "Softcam, and the Inter and Noto Sans typefaces. Their licences are in THIRD_PARTY.md.", dim=True))
+
+    def bug(self):
+        d = QDialog(self)
+        d.setWindowTitle("Bug report")
+        d.resize(720, 560)
+        v = QVBoxLayout(d)
+        v.setContentsMargins(24, 20, 24, 20)
+        v.setSpacing(10)
+        v.addWidget(label("Read it before you send it", head=True))
+        v.addWidget(label("Names, addresses and keys are removed as far as they can be recognised. Delete anything else you would rather keep to "
+                          "yourself. Reports on GitHub are public.", dim=True))
+        t = QPlainTextEdit("Collecting")
+        v.addWidget(t, 1)
+        h = QHBoxLayout()
+        a, b = QPushButton("Copy"), QPushButton("Copy and open GitHub")
+        a.clicked.connect(lambda: (QApplication.clipboard().setText(t.toPlainText()), self.win.toast("Copied")))
+        b.clicked.connect(lambda: (QApplication.clipboard().setText(t.toPlainText()), QDesktopServices.openUrl(QUrl(updates.ISSUES)),
+                                   self.win.toast("Copied. Paste it into the report on GitHub")))
+        b.setProperty("main", True)
+        h.addStretch()
+        h.addWidget(a)
+        h.addWidget(b)
+        v.addLayout(h)
+        d.open()
+        QTimer.singleShot(50, lambda: t.setPlainText(report.build(self.e, doctor.checks(), self.win.logbox.toPlainText())))
+        self.bug_box, self.bug_text = d, t
 
     # -- backup -------------------------------------------------------------------------
     def backup(self):

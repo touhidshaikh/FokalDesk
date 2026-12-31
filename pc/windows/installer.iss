@@ -25,6 +25,7 @@ CloseApplications=yes
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: phonecams; Description: "A camera for each phone, for using two phones at once"; Flags: unchecked
 Name: path; Description: "Let me run fokaldesk-cli from a terminal"; Flags: unchecked
 
 [Files]
@@ -35,6 +36,10 @@ Source: "..\dist\camera\fokaldesk_camera64.dll"; DestDir: "{app}\camera"; Flags:
 Source: "..\dist\camera\fokaldesk_clean64.dll"; DestDir: "{app}\camera"; Flags: regserver 64bit restartreplace uninsrestartdelete ignoreversion
 Source: "..\dist\camera\fokaldesk_camera32.dll"; DestDir: "{app}\camera"; Flags: regserver 32bit restartreplace uninsrestartdelete ignoreversion
 Source: "..\dist\camera\fokaldesk_clean32.dll"; DestDir: "{app}\camera"; Flags: regserver 32bit restartreplace uninsrestartdelete ignoreversion
+Source: "..\dist\camera\fokaldesk_phone164.dll"; DestDir: "{app}\camera"; Flags: regserver 64bit restartreplace uninsrestartdelete ignoreversion; Tasks: phonecams
+Source: "..\dist\camera\fokaldesk_phone264.dll"; DestDir: "{app}\camera"; Flags: regserver 64bit restartreplace uninsrestartdelete ignoreversion; Tasks: phonecams
+Source: "..\dist\camera\fokaldesk_phone132.dll"; DestDir: "{app}\camera"; Flags: regserver 32bit restartreplace uninsrestartdelete ignoreversion; Tasks: phonecams
+Source: "..\dist\camera\fokaldesk_phone232.dll"; DestDir: "{app}\camera"; Flags: regserver 32bit restartreplace uninsrestartdelete ignoreversion; Tasks: phonecams
 
 [Icons]
 Name: "{group}\FokalDesk"; Filename: "{app}\FokalDesk.exe"

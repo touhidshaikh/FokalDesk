@@ -14,6 +14,7 @@
 | MediaPipe models: selfie segmentation, face detection, face landmarks, iris | background, eye contact, framing | Apache-2.0 |
 | Softcam and Microsoft's DirectShow base classes | the Windows camera | MIT |
 | Inter | typeface | SIL OFL 1.1 |
+| Noto Sans Devanagari and Noto Sans, merged and reduced to the letters needed | typeface for Hindi | SIL OFL 1.1 |
 
 Ready-made packages carry the full licence texts and exact versions in their `licences` folder, made by `pc/packaging/licences.py`.
 

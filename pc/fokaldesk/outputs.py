@@ -11,6 +11,7 @@ if not plat.WINDOWS:
 VIDIOC_S_FMT = 0xC0D05605
 YUYV = 0x56595559
 LABEL, CLEAN_LABEL = "FokalDesk Camera", "FokalDesk Clean"
+PHONE_LABELS = ("FokalDesk Phone 1", "FokalDesk Phone 2")
 
 
 def find_device(label=LABEL):

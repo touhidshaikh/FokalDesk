@@ -2,14 +2,15 @@ import shlex, signal, sys, threading, time
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QIcon, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QSlider,
                                QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import doctor, plat, sound, transport
+from .. import doctor, plat, sound, speech, transport, updates
 from ..compose import SCENES
 from ..control import Server
 from ..engine import Engine
+from ..hidewin import open_apps
 from ..hotkeys import Hotkeys
 from ..live import NAMES
 from ..look import ASSETS, PRESETS
@@ -20,6 +21,7 @@ from .editor_page import EditorPage
 from .guard import Banner
 from .prompter import Prompter
 from .settings_page import SettingsPage
+from .welcome import Welcome
 from .widgets import Form, LensRing, Meter, Preview, Switch, label
 
 AWB = [("auto", "Auto"), ("daylight", "Daylight"), ("cloudy", "Cloudy"), ("shade", "Shade"), ("incandescent", "Tungsten"),
@@ -32,6 +34,7 @@ class Bus(QObject):
     log = Signal(str, str)
     pair = Signal(str, str, object)
     doctor = Signal(object)
+    update = Signal(str, bool)
 
 
 class Connect(QDialog):
@@ -147,6 +150,8 @@ class Window(QWidget):
         self.bus.log.connect(self.on_log)
         self.bus.pair.connect(self.on_pair)
         self.bus.doctor.connect(self.show_doctor)
+        self.bus.update.connect(self.show_update)
+        self.new_version = ""
         self.engine.on_event = lambda k, d=None: self.bus.event.emit(k, d)
         self.engine.on_log = lambda lv, m: self.bus.log.emit(lv, m)
         self.engine.confirm = self.ask_pair
@@ -168,6 +173,7 @@ class Window(QWidget):
         self.save_timer.timeout.connect(self.S.save)
         self.banner = Banner(self)
         self.look_for_phones()
+        self.look_for_updates()
         self.refresh_caps()
 
     # -- layout ---------------------------------------------------------------
@@ -275,7 +281,7 @@ class Window(QWidget):
             self.editor.b_play.setText("Play")
 
     def fill_scenes(self):
-        have = self.engine.scenes()
+        have = self.engine.scenes(True)
         if list(self.scene_btn) == have:
             return
         for b in self.scene_btn.values():
@@ -330,6 +336,10 @@ class Window(QWidget):
         h.addStretch()
         self.live = QLabel()
         h.addWidget(self.live)
+        self.b_update = QPushButton()
+        self.b_update.setVisible(False)
+        self.b_update.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updates.PAGE)))
+        h.addWidget(self.b_update)
         self.b_cut = QPushButton("Cut camera")
         self.b_cut.setToolTip("Closes the lens and mutes the microphone everywhere (Ctrl+Alt+X)")
         self.b_cut.clicked.connect(lambda: self.engine.do("cut"))
@@ -444,8 +454,39 @@ class Window(QWidget):
         self.c_mic.setFixedWidth(190)
         self.c_mic.wheelEvent = lambda e: e.ignore()
         self.c_mic.activated.connect(self.pick_mic)
-        f.row("Microphone", self.c_mic)
-        for k in ("sound.pc_mic", "sound.mic"):
+        f.combo("sound.mode", "Listen to", [("one", "One microphone"), ("auto", "Several, auto mix"), ("mix", "Several, all open"),
+                                            ("follow", "Phone on camera")])
+        one = f.row("Microphone", self.c_mic)
+        hint = f.add(label("", dim=True))
+        box = QWidget()
+        self.mic_rows = QVBoxLayout(box)
+        self.mic_rows.setContentsMargins(0, 2, 0, 4)
+        self.mic_rows.setSpacing(8)
+        f.add(box)
+        self.mic_shown, self.mic_meters = None, {}
+        self.same_box = QWidget()
+        sh = QHBoxLayout(self.same_box)
+        sh.setContentsMargins(0, 2, 0, 6)
+        self.same_note = label("")
+        self.same_note.setStyleSheet("color:%s" % T.WARNC)
+        b = QPushButton("Use auto mix")
+        b.clicked.connect(lambda: self.S.set("sound.mode", "auto"))
+        sh.addWidget(self.same_note, 1)
+        sh.addWidget(b)
+        self.same_box.setVisible(False)
+        f.add(self.same_box)
+        self.c_spare = f.combo("sound.backup", "If it goes silent", [("phone", "Use another phone"), ("", "Do nothing")])
+
+        def mode(v):
+            one.setVisible(v == "one")
+            box.setVisible(v in ("mix", "auto"))
+            self.c_spare.parentWidget().setVisible(v != "follow")
+            hint.setText({"one": "It stays the same when you change the camera angle.",
+                          "auto": "Whoever speaks is heard and the others are turned down, so the room does not echo.",
+                          "mix": "Every ticked microphone is heard all the time. Best when people sit far apart.",
+                          "follow": "The sound changes with the camera angle."}[v])
+        f._bind("sound.mode", mode)
+        for k in ("sound.pc_mic", "sound.mic", "sound.phone", "sound.mode", "sound.mix"):
             f._bind(k, lambda _: self.fill_mics())
         f.toggle("sound.denoise", "Noise removal")
         a = f.slider("sound.gate", "Amount", 0, 100, "%")
@@ -488,6 +529,16 @@ class Window(QWidget):
         f.slider("scene.pip_size", "Size", 12, 50, "%")
         f.section("Side by side")
         f.slider("scene.split", "Screen share", 0, 100, "%")
+        self.two_box = QWidget()
+        tv = QVBoxLayout(self.two_box)
+        tv.setContentsMargins(0, 0, 0, 0)
+        tv.setSpacing(5)
+        g = Form(self.S, tv, self.reg)
+        g.keys = f.keys
+        g.section("Two cameras", "For two phones: a face and a pair of hands, or two people")
+        g.combo("scene.two", "Layout", [("split", "Next to each other"), ("corner", "One in the corner")])
+        g.toggle("scene.two_swap", "Change places")
+        f.add(self.two_box)
         f.section("Name tag")
         f.toggle("overlay.name_on", "Show name tag")
         f.text("overlay.name", "Name", "Your name")
@@ -504,8 +555,9 @@ class Window(QWidget):
         m = f.slider("overlay.timer_min", "Length", 1, 90, " min")
         f._bind("overlay.timer_mode", lambda v: m.setVisible(v == "down"))
         f.section("Captions")
-        f.toggle("overlay.captions", "Live captions", "English. Transcribed on this computer; the first use downloads "
-                                                      "a speech model of about 40 MB")
+        f.toggle("overlay.captions", "Live captions", "Transcribed on this computer. The first use of a language downloads "
+                                                      "its speech model, about 40 MB")
+        f.combo("overlay.caption_lang", "Language", speech.choices(), "Also for the Editor")
         self.cap_note = f.add(label("", dim=True))
 
     def page_demo(self, f):
@@ -527,7 +579,28 @@ class Window(QWidget):
         f.combo("demo.style", "Cover with", [("solid", "Solid block"), ("pixelate", "Pixels")],
                 "A solid block cannot be reversed")
         self.scan_note = f.add(label("", dim=True))
-        f.section("Fixed boxes", "Permanently cover part of the screen")
+        f.section("Always hide", "These stay covered even when reading the screen misses something")
+        if on_wayland():
+            f.add(label("On Wayland a program cannot know where other windows are. Share a single window instead of the whole screen, "
+                        "or draw a box.", dim=True))
+        else:
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 4, 0, 4)
+            self.c_apps = QComboBox()
+            self.c_apps.setAccessibleName("Program to hide")
+            self.c_apps.setPlaceholderText("Choose an open program")
+            self.c_apps.setMinimumWidth(190)
+            self.c_apps.showPopup = lambda: (self.fill_apps(), QComboBox.showPopup(self.c_apps))
+            self.c_apps.setCurrentIndex(-1)
+            self.c_apps.activated.connect(self.hide_app)
+            h.addWidget(self.c_apps)
+            h.addStretch()
+            f.add(w)
+            self.hide_rows = QVBoxLayout()
+            f.L.addLayout(self.hide_rows)
+            f._bind("demo.windows", self.fill_hidden)
+        f.add(label("A box covers a fixed part of the screen.", dim=True))
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 4, 0, 4)
@@ -543,6 +616,8 @@ class Window(QWidget):
         f.toggle("demo.on_camera", "Hide readable text on camera", "Badges, papers and monitors behind you. Best effort: "
                                                                    "moving text can show briefly")
         f.section("Show your actions")
+        f.toggle("demo.terminal", "Terminal mode", "Zooms to the command you type and shows it large. Reads the picture, never the "
+                                                   "keyboard, so hidden passwords stay hidden")
         f.toggle("demo.zoom", "Zoom to the cursor", "Ctrl+Alt+Z")
         f.slider("demo.zoom_level", "Zoom level", 125, 400, "%")
         f.toggle("demo.click", "Ring on click")
@@ -587,6 +662,8 @@ class Window(QWidget):
         f.toggle("record.phone", "Clean copy on the phone", "Full quality, unaffected by Wi-Fi")
         c = f.combo("record.phone_res", "Phone quality", [("1080p", "1080p"), ("2160p", "4K")])
         f._bind("record.phone", c.parentWidget().setVisible)
+        tr = f.toggle("record.tracks", "Each microphone as its own file", "WAV files next to the video, for evening out voices later")
+        f._bind("sound.mode", lambda v: tr.setVisible(v in ("mix", "auto")))
         f.toggle("record.camera", "Camera as its own file", "Sharper face in reels made later in the Editor. Uses more processor and space")
         f.slider("record.quality", "Compression", 14, 30, fmt=lambda v: "Larger, sharper" if v < 18 else "Balanced" if v < 24 else "Smaller")
         f.section("Instant replay")
@@ -673,7 +750,8 @@ class Window(QWidget):
             w = QWidget()
             h = QHBoxLayout(w)
             h.setContentsMargins(0, 2, 0, 2)
-            h.addWidget(label(p["name"]), 1)
+            here = next((i for i in (0, 1) if self.engine.slot(i) and self.engine.slots[i] == pid), None)
+            h.addWidget(label(p["name"] + ("" if here is None else "   <span style='color:%s'>Phone %d</span>" % (T.DIM, here + 1))), 1)
             b = QPushButton("Forget")
             b.clicked.connect(lambda _, i=pid: (self.engine.pairs.forget(i), self.show_paired()))
             h.addWidget(b)
@@ -706,7 +784,7 @@ class Window(QWidget):
         def look():
             while not self.closing:
                 e = self.engine
-                if not e.links and e.pairs.phones and self.S["general"]["reconnect"] and not e.no_auto:
+                if len(e.links) < min(2, len(e.pairs.phones)) and self.S["general"]["reconnect"] and not e.no_auto:
                     usb = [s for s, _ in transport.adb_devices()] if any((p.get("addr") or [""])[0] == "adb" for p in e.pairs.phones.values()) else ()
                     e.reconnect(self.discovery.found, usb)
                 time.sleep(3)
@@ -800,6 +878,9 @@ class Window(QWidget):
         elif kind == "plugins":
             self.fill_scenes()
             self.settings_page.fill_plugins()
+        elif kind == "links":
+            self.show_paired()
+            self.fill_mics()
         elif kind == "midi":
             self.settings_page.learned(*d)
         elif kind == "mics":
@@ -816,25 +897,160 @@ class Window(QWidget):
         self.refresh()
 
     def fill_mics(self):
-        c, l, S = self.c_mic, self.engine.active, self.S["sound"]
+        if not hasattr(self, "c_spare"):
+            return
+        c, S, src = self.c_mic, self.S["sound"], self.engine.router.sources()
         c.blockSignals(True)
         c.clear()
-        for m in (l.caps.get("mics") if l else None) or [dict(id="", name="Phone microphone")]:
-            c.addItem("Phone: " + m["name"].replace("Phone microphone", "built-in"), ("phone", m["id"]))
-        for i, n in self.engine.mics:
-            c.addItem("PC: " + n, ("pc", i))
-        want = ("pc", S["pc_mic"]) if S["pc_mic"] else ("phone", S["mic"])
-        at = next((i for i in range(c.count()) if tuple(c.itemData(i)) == want), 0)
+        if not any(p for p, _, _ in src):
+            c.addItem("Phone: built-in", ("", ""))
+        for p, d, n in src:
+            c.addItem(n, (p, d))
+        ph = next(iter(self.engine.router.plan()), "").partition("|")[2] if S["mode"] == "one" and not S["pc_mic"] else S["phone"]
+        want = ("", S["pc_mic"]) if S["pc_mic"] else (ph, S["mic"])
+        at = next((i for i in range(c.count()) if tuple(c.itemData(i)) == want),
+                  next((i for i in range(c.count()) if c.itemData(i)[0] == ph and not S["pc_mic"]), 0))
+        if S["backup"] not in ("", "phone") and S["backup"] not in [i for i, _ in self.engine.mics]:
+            src = src + [("", S["backup"], "PC: not connected")]
+        self.c_spare.fill([("phone", "Use another phone"), ("", "Do nothing")] + [(d, n) for p, d, n in src if not p])
+        self.fill_mix(src)
         c.setCurrentIndex(at)
         c.setToolTip(c.itemText(at))
         c.view().setMinimumWidth(320)
         c.blockSignals(False)
 
     def pick_mic(self, i):
-        where, mic = self.c_mic.itemData(i)
-        if where == "phone":
+        phone, mic = self.c_mic.itemData(i)
+        if phone or not mic:
+            self.S.set("sound.phone", phone)
             self.S.set("sound.mic", mic)
-        self.S.set("sound.pc_mic", mic if where == "pc" else "")
+        self.S.set("sound.pc_mic", "" if phone else mic)
+
+    def fill_mix(self, src):
+        """A row for every microphone: tick it, set its volume, see that it hears something."""
+        mix = self.S["sound"]["mix"]
+        at = lambda m: (m.get("phone", ""), m.get("device", ""))
+        gone = [(p, d, "%s: not connected" % (self.engine.router.name(self.engine.router.key(p, d)) if p else "PC")) for p, d in map(at, mix)
+                if (p, d) not in [(a, b) for a, b, _ in src]]
+        rows = src + gone
+        sig = (rows, [(at(m), m.get("mute")) for m in mix])
+        if sig == self.mic_shown:       # only a volume moved
+            return
+        self.mic_shown, self.mic_meters = sig, {}
+        self.clear(self.mic_rows)
+        if not rows:
+            self.mic_rows.addWidget(label("Connect a phone or plug in a microphone.", dim=True))
+        for p, d, n in rows:
+            m = next((m for m in mix if at(m) == (p, d)), None)
+            w = QWidget()
+            v = QVBoxLayout(w)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(4)
+            h = QHBoxLayout()
+            t = label(n)
+            h.addWidget(t, 1)
+            if m:
+                b = QPushButton("Muted" if m.get("mute") else "Mute")
+                b.setAccessibleName("Mute " + n)
+                b.setStyleSheet("padding:3px 9px" + (";color:%s" % T.RED if m.get("mute") else ""))
+                b.clicked.connect(lambda _=0, k=(p, d), on=not m.get("mute"): self.set_mix(k, mute=on))
+                h.addWidget(b)
+            s = Switch(n)
+            s.setChecked(bool(m))
+            s.clicked.connect(lambda on, k=(p, d): self.set_mix(k, on=on))
+            h.addWidget(s)
+            v.addLayout(h)
+            if m:
+                h = QHBoxLayout()
+                sl, val = QSlider(Qt.Horizontal), QLabel("%+d dB" % m.get("volume", 0))
+                sl.setAccessibleName("Volume of " + n)
+                sl.setRange(-24, 12)
+                sl.setValue(int(m.get("volume", 0)))
+                sl.wheelEvent = lambda e: e.ignore()
+                val.setProperty("dim", True)
+                val.setFixedWidth(44)
+                sl.valueChanged.connect(lambda x, k=(p, d), val=val: (val.setText("%+d dB" % x), self.set_mix(k, volume=x)))
+                h.addWidget(sl, 1)
+                h.addWidget(val)
+                v.addLayout(h)
+                lv = Meter()
+                lv.setAccessibleName("Level of " + n)
+                v.addWidget(lv)
+                self.mic_meters[self.engine.router.key(p, d)] = lv
+            self.mic_rows.addWidget(w)
+
+    def set_mix(self, key, on=None, **change):
+        phone, device = key
+        mix = [dict(m) for m in self.S["sound"]["mix"]]
+        if on is not None:       # a phone can only use one of its microphones at a time
+            mix = [m for m in mix if (m.get("phone", ""), m.get("device", "")) != key and not (on and phone and m.get("phone") == phone)]
+            if on:
+                mix.append(dict(phone=phone, device=device, volume=0, mute=False))
+        for m in mix:
+            if (m.get("phone", ""), m.get("device", "")) == key:
+                m.update(change)
+        self.S.set("sound.mix", mix)
+
+    # -- programs that are never shown --------------------------------------------
+    def fill_apps(self):
+        self.c_apps.clear()
+        have = [a.lower() for a in self.S["demo"]["windows"]]
+        for n in open_apps():
+            if n.lower() not in have:
+                self.c_apps.addItem(n)
+        if not self.c_apps.count():
+            self.c_apps.addItem("Open the program first")
+            self.c_apps.model().item(0).setEnabled(False)
+
+    def hide_app(self, i):
+        n = self.c_apps.itemText(i)
+        self.c_apps.setCurrentIndex(-1)
+        self.S.set("demo.windows", self.S["demo"]["windows"] + [n])
+
+    def fill_hidden(self, v):
+        self.clear(self.hide_rows)
+        for n in v:
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 2, 0, 2)
+            h.addWidget(label(n), 1)
+            b = QPushButton("Show again")
+            b.clicked.connect(lambda _=0, n=n: self.S.set("demo.windows", [x for x in self.S["demo"]["windows"] if x != n]))
+            h.addWidget(b)
+            self.hide_rows.addWidget(w)
+
+    # -- new versions ----------------------------------------------------------------
+    def look_for_updates(self, now=False):
+        def go():
+            while not self.closing:
+                G = self.S["general"]
+                if now or G["updates"] and not 0 <= time.time() - G["checked"] < updates.DAY:
+                    try:
+                        v = updates.look()
+                        self.S.set("general.checked", int(time.time()))
+                        self.bus.update.emit(v, now)
+                    except OSError as e:
+                        if now:
+                            self.bus.log.emit("warn", "Could not ask GitHub: %s" % e)
+                if now:
+                    return
+                for _ in range(600):
+                    if self.closing:
+                        return
+                    time.sleep(3)
+        threading.Thread(target=go, daemon=True, name="updates").start()
+
+    def show_update(self, v, asked):
+        self.new_version = v
+        self.b_update.setVisible(bool(v))
+        self.b_update.setText("Get version %s" % v)
+        if v or asked:
+            self.toast("FokalDesk %s is available" % v if v else "You have the newest version")
+
+    def welcome(self):
+        self.S.set("general.welcomed", True)
+        self.welcome_box = Welcome(self, lambda: Connect(self).exec())
+        self.welcome_box.open()
 
     def refresh_caps(self):
         l = self.engine.active
@@ -869,6 +1085,15 @@ class Window(QWidget):
         if l in e.links:
             self.phones.setCurrentIndex(e.links.index(l))
         self.phones.setVisible(bool(e.links))
+        self.fill_scenes()
+        self.two_box.setVisible(len(e.links) > 1 or self.S["scene"]["current"] == "Two cameras")
+        same = e.router.mixer.same if self.S["sound"]["mode"] == "mix" else None
+        self.same_box.setVisible(bool(same))
+        if same:
+            self.same_note.setText("%s and %s hear the same voice, which can sound hollow." % tuple(e.router.name(k) for k in same))
+        if sorted(self.engine.router.sources()) != getattr(self, "mic_have", None):
+            self.mic_have = sorted(self.engine.router.sources())
+            self.fill_mics()
         self.b_drop.setVisible(bool(e.links))
         self.b_conn.setText("Add a phone" if e.links else "Connect a phone")
         if l:
@@ -936,7 +1161,12 @@ class Window(QWidget):
             from ..look import monitor_assist
             tally = "rec" if e.recs else "live" if e.camera_users and not e.cut else ""
             self.view.show_frame(monitor_assist(e.program, self.S["monitor"]), tally)
-        on = bool(e.pc_mic or e.active and e.active.streaming) and not e.cut
+        on = bool(e.pc_mic or any(l.streaming for l in e.links)) and not e.cut
+        if self.mic_meters and self.stack.currentIndex() == 2 and self.isVisible():
+            now = time.monotonic()
+            for k, w in self.mic_meters.items():
+                v = e.router.levels.get(k, -90) if on and now - e.router.heard.get(k, 0) < 0.6 else -90
+                w.show_level(v, v, False)
         self.meter.show_level(e.voice.rms_db if on else -60, e.voice.peak_db if on else -60, on and e.voice.clipped > 0)
 
     def closeEvent(self, ev):
@@ -969,6 +1199,7 @@ def setup_app(argv):
     app.setWindowIcon(QIcon(str(ASSETS / "icon-256.png")))
     for w in ("Regular", "SemiBold", "Bold"):
         QFontDatabase.addApplicationFont(str(ASSETS / ("Inter-%s.ttf" % w)))
+    QFontDatabase.addApplicationFont(str(ASSETS / "NotoHindi-Regular.ttf"))
     app.setStyleSheet(T.QSS)
     return app
 
@@ -982,5 +1213,10 @@ def main(background=False):
     signal.signal(signal.SIGINT, lambda *_: app.quit())
     w = Window()
     w.showMinimized() if background else w.show()
+    if not background and not w.S["general"]["welcomed"]:
+        if w.engine.pairs.phones:       # not new here
+            w.S.set("general.welcomed", True)
+        else:
+            QTimer.singleShot(400, w.welcome)
     r = app.exec()
     return r

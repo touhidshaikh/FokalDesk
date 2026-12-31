@@ -37,13 +37,14 @@ class Player(QObject):
         super().__init__()
         self.edit, self.want, self.playing, self.began = edit, 0.0, False, 0.0
         self.go, self.over = threading.Event(), False
-        self.run_no = 0
+        self.run_no, self.began_at = 0, 0.0
         self.go.set()
         threading.Thread(target=self._run, daemon=True, name="player").start()
 
     @property
     def now(self):
-        return self.want + (time.monotonic() - self.began if self.playing else 0)
+        """Place in the recording. While playing, removed parts are jumped over."""
+        return self.edit.to_source(self.began_at + time.monotonic() - self.began) if self.playing else self.want
 
     def show(self, t=None):
         """Draws the picture at t again, for example after a change."""
@@ -57,6 +58,10 @@ class Player(QObject):
         if on and not self.playing:
             if self.want >= self.edit.end - 0.1 or self.want < self.edit.start:
                 self.want = self.edit.start
+            self.began_at = self.edit.to_result(self.want)
+            if self.edit.kept() - self.began_at < 0.1:       # only removed parts are left
+                self.began_at = 0.0
+            self.want = self.edit.to_source(self.began_at)
             self.run_no += 1
             self.began, self.playing = time.monotonic(), True
             if self.edit.sound:
@@ -75,7 +80,7 @@ class Player(QObject):
         except Exception:
             return
         try:
-            for f in self.edit._sound(t, self.edit.end):
+            for f in self.edit.joined(t):
                 if not self.playing or self.run_no != no:
                     break
                 s.write(np.ascontiguousarray(f.to_ndarray()).tobytes())
@@ -92,8 +97,8 @@ class Player(QObject):
                 self.go.clear()
             if self.over:
                 break
-            t = self.now
-            if self.playing and t >= self.edit.end:
+            t, tick = self.now, time.monotonic()
+            if self.playing and self.began_at + time.monotonic() - self.began >= self.edit.kept():
                 self.playing, self.want = False, self.edit.end
                 self._emit(self.stopped)
                 continue
@@ -107,7 +112,7 @@ class Player(QObject):
                 print("player:", e)
                 time.sleep(0.2)
             if self.playing:
-                time.sleep(max(0.001, 1 / min(self.edit.fps, 30) - (self.now - t)))
+                time.sleep(max(0.001, 1 / min(self.edit.fps, 30) - (time.monotonic() - tick)))
         src.close()
         if cam:
             cam.close()

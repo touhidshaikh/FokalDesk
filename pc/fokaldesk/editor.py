@@ -7,7 +7,7 @@ import av
 import cv2
 import numpy as np
 
-from . import notes
+from . import notes, speech
 from .compose import Composer, font, stamp
 from .look import cover, fit_box
 from .recorder import SR, best_encoder
@@ -190,15 +190,9 @@ def group(words, longest=34, seconds=3.2):
     return out
 
 
-def transcribe(path, progress=lambda f: None, stop=lambda: False, recognizer=None):
+def transcribe(path, progress=lambda f: None, stop=lambda: False, recognizer=None, lang="en-us"):
     """Words with times, transcribed on this computer."""
-    if recognizer is None:
-        import vosk
-        vosk.SetLogLevel(-1)
-        try:
-            recognizer = vosk.KaldiRecognizer(vosk.Model(lang="en-us"), 16000)
-        except SystemExit:
-            raise OSError("the speech model could not be downloaded")
+    recognizer = recognizer or speech.recognizer(lang)
     recognizer.SetWords(True)
     words = []
 
@@ -219,6 +213,42 @@ def transcribe(path, progress=lambda f: None, stop=lambda: False, recognizer=Non
             progress(min(1.0, (f.time or 0) / max(length, 0.1)))
         take(recognizer.FinalResult())
     return words
+
+
+def quiet(path, longest=0.9, keep=0.25, progress=lambda f: None, stop=lambda: False):
+    """Pauses as [(start, end)], leaving a breath of `keep` seconds on both sides. What counts as quiet is measured from
+    the recording itself, so a noisy room works too."""
+    level = []
+    with av.open(str(path)) as c:
+        if not c.streams.audio:
+            raise ValueError("this video has no sound")
+        a, v = c.streams.audio[0], c.streams.video[0] if c.streams.video else None
+        zero = float((v.start_time or 0) * v.time_base) if v else 0.0
+        length = float(a.duration * a.time_base) if a.duration else (c.duration or 1) / av.time_base
+        rs, buf, first = av.AudioResampler("flt", "mono", 16000), np.zeros(0, np.float32), None
+        for f in c.decode(a):
+            if stop():
+                raise Stopped()
+            first = float(f.time or 0) - zero if first is None else first
+            buf = np.concatenate([buf] + [o.to_ndarray().ravel() for o in rs.resample(f)])
+            n = len(buf) // 320            # 20 ms
+            level += list(10 * np.log10((buf[:n * 320].reshape(-1, 320) ** 2).mean(1) + 1e-9))
+            buf = buf[n * 320:]
+            progress(min(1.0, (f.time or 0) / max(length, 0.1)))
+    if not level:
+        return []
+    lv = np.array(level)
+    floor, loud = np.percentile(lv, 10), np.percentile(lv, 95)
+    if loud - floor < 12:          # no clear difference between talking and not
+        return []
+    low = lv < max(min(floor + 0.35 * (loud - floor), loud - 15), -70)
+    out, i = [], 0
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], low.astype(int), [0]])))
+    for i in range(0, len(edges), 2):
+        a, b = first + edges[i] * 0.02, first + edges[i + 1] * 0.02
+        if b - a >= longest:
+            out.append((round(max(0.0, a + keep), 2), round(b - keep, 2)))
+    return out
 
 
 def srt(cues, start=0.0, end=1e9):
@@ -273,18 +303,106 @@ class Edit:
         self.notes = notes.load(path)
         cam = self.path.parent / self.notes["camera"] if self.notes["camera"] else None
         self.camera = cam if cam and cam.is_file() else None
-        self.cues, self.burn = group(self.notes["words"]), bool(self.notes["words"])
+        self.cues, self.burn = [], bool(self.notes["words"])
         self.findings, self.style, self.scanned = [], "solid", False
         self.face = None                        # x0, y0, x1, y1 of the face in the picture, set by hand
         self.quality = 20
+        self.cuts = []                          # removed parts as [start, end], sorted, never touching
+        self.regroup()
         self._sprites = {}
         self._cover = Redactor(reader=lambda im: [])
         self._subject = (0.5, -9.0)
 
+    # -- removed parts ----------------------------------------------------------
+    def cut(self, a, b):
+        a, b = max(0.0, a), min(self.length, b)
+        if b - a < 0.02:
+            return
+        rest = [c for c in self.cuts if c[1] < a - 0.02 or c[0] > b + 0.02]
+        hit = [c for c in self.cuts if c not in rest]
+        self.cuts = sorted(rest + [[round(min([a] + [c[0] for c in hit]), 3), round(max([b] + [c[1] for c in hit]), 3)]])
+
+    def uncut(self, a, b):
+        """Brings back whatever was removed between a and b."""
+        out = []
+        for x, y in self.cuts:
+            out += [[p, q] for p, q in ((x, min(y, a)), (max(x, b), y)) if q - p > 0.02]
+        self.cuts = out
+
+    def is_cut(self, t):
+        return any(a <= t < b for a, b in self.cuts)
+
+    def pieces(self):
+        """What is kept, as [(start, end)] in the recording."""
+        out, at, end = [], max(0.0, self.start), min(self.length, self.end)
+        for a, b in self.cuts:
+            if b <= at or a >= end:
+                continue
+            if a - at > 0.02:
+                out.append((at, a))
+            at = max(at, b)
+        if end - at > 0.02:
+            out.append((at, end))
+        return out
+
+    def kept(self):
+        return sum(b - a for a, b in self.pieces())
+
+    def to_result(self, t):
+        """Time in the recording -> time in the finished video."""
+        return sum(max(0.0, min(t, b) - a) for a, b in self.pieces() if t > a)
+
+    def to_source(self, o):
+        """Time in the finished video -> time in the recording."""
+        p = self.pieces()
+        for a, b in p:
+            if o < b - a - 1e-6:
+                return a + max(0.0, o)
+            o -= b - a
+        return p[-1][1] if p else self.start
+
+    def words(self, kept=True):
+        return [w for w in self.notes["words"] if not (kept and self.is_cut((w["t"] + w["e"]) / 2))]
+
+    def word_span(self, i, j):
+        """The time of words i to j. The cut runs from the middle of the gap before to the middle of the gap after, so the
+        next word is not clipped, but takes no more than 0.15 s of a long pause."""
+        w = self.notes["words"]
+        a, b = w[i]["t"], w[j]["e"]
+        before = w[i - 1]["e"] if i else 0.0
+        after = w[j + 1]["t"] if j + 1 < len(w) else self.length
+        return max((a + before) / 2, a - 0.15) if before < a else a, min((b + after) / 2, b + 0.15) if after > b else b
+
+    def fillers(self):
+        """Places of um, uh and the like, as word numbers."""
+        return [i for i, w in enumerate(self.notes["words"]) if w["w"].lower().strip(".,") in speech.FILLERS and not self.is_cut((w["t"] + w["e"]) / 2)]
+
+    def regroup(self):
+        """Captions again from the words that are left. Lines corrected by hand stay as they are."""
+        fixed = {(c.get("was"), c["t0"]): c["text"] for c in self.cues if c.get("was") not in (None, c["text"])}
+        self.cues = group(self.words())
+        for c in self.cues:
+            c["was"] = c["text"]
+            c["text"] = fixed.get((c["was"], c["t0"]), c["text"])
+
+    def srt(self):
+        keep = []
+        for c in self.cues:
+            a, b = self.to_result(c["t0"]), self.to_result(c["t1"])
+            if b - a > 0.05:
+                keep.append(dict(c, t0=a, t1=b))
+        return srt(keep)
+
+    def chapters(self):
+        n = self.notes
+        at = lambda x: dict(x, t=self.to_result(x["t"]))
+        return chapters(dict(n, scenes=[at(s) for s in n["scenes"]], marks=[at(m) for m in n["marks"] if not self.is_cut(m["t"])],
+                             words=[at(w) for w in self.words() if self.start <= w["t"] <= self.end]), self.kept())
+
     def snapshot(self):
         """A copy for a background job, so changes made meanwhile cannot disturb it."""
         e = copy.copy(self)
-        e.cues, e.findings = copy.deepcopy(self.cues), copy.deepcopy(self.findings)
+        e.cues, e.findings, e.cuts = copy.deepcopy(self.cues), copy.deepcopy(self.findings), copy.deepcopy(self.cuts)
         e._sprites, e._subject, e._cover = {}, (0.5, -9.0), Redactor(reader=lambda im: [])
         e.__dict__.pop("_eyes", None)
         return e
@@ -406,8 +524,8 @@ class Edit:
 
     def _export(self, out, progress, stop):
         W, H = self.size
-        start, end = max(0.0, self.start), min(self.length, self.end)
-        if end - start < 0.2:
+        length = self.kept()
+        if length < 0.2:
             raise ValueError("the selection is too short")
         src = Source(self.path)
         cam = Source(self.camera) if self.camera and self.layout == "reel" else None
@@ -422,13 +540,13 @@ class Edit:
         a = o.add_stream("aac", rate=SR, layout="stereo") if src.sound else None
         if a:
             a.codec_context.bit_rate = 192_000
-        snd = self._sound(start, end) if a else iter(())
+        snd = self.joined() if a else iter(())
         try:
-            n, total, heard = 0, int((end - start) * fps), 0.0
+            n, total, heard = 0, int(length * fps), 0.0
             for n in range(max(total, 1)):
                 if stop():
                     raise Stopped()
-                t = start + n / float(fps)
+                t = self.to_source(n / float(fps))
                 img = src.frame(t)
                 if img is None:
                     break
@@ -456,6 +574,34 @@ class Edit:
             src.close()
             if cam:
                 cam.close()
+
+    def joined(self, start=None):
+        """The sound of all kept parts in a row, from `start` in the recording. Joints fade for 5 ms so they do not click."""
+        sent, n = 0, SR // 200
+        ramp = np.repeat(np.linspace(0, 1, n), 2)
+        pieces = [(max(a, start or 0), b) for a, b in self.pieces() if b > (start or 0) + 0.02]
+        for i, (a, b) in enumerate(pieces):
+            last, first = None, i > 0
+            for f in self._sound(a, b):
+                x = f.to_ndarray().reshape(1, -1).copy()
+                if first and x.shape[1] >= 2 * n:
+                    x[0, :2 * n] = x[0, :2 * n] * ramp
+                first = False
+                if last is not None:
+                    yield self._frame(last, sent)
+                    sent += last.shape[1] // 2
+                last = x
+            if last is not None:
+                if i + 1 < len(pieces) and last.shape[1] >= 2 * n:
+                    last[0, -2 * n:] = last[0, -2 * n:] * ramp[::-1]
+                yield self._frame(last, sent)
+                sent += last.shape[1] // 2
+
+    @staticmethod
+    def _frame(x, at):
+        f = av.AudioFrame.from_ndarray(np.ascontiguousarray(x), "s16", "stereo")
+        f.sample_rate, f.pts, f.time_base = SR, at, Fraction(1, SR)
+        return f
 
     def _sound(self, start, end):
         """The chosen part of the sound as 48 kHz frames that begin at zero, silence where there is none."""

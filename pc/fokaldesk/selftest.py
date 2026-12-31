@@ -82,6 +82,20 @@ def main(camera=False, report=None):
         need((o.w, o.h) == (1080, 1920) and abs(o.length - 1) < 0.2, "wrong size or length")
         return "%dx%d, %.1f s" % (o.w, o.h, o.length)
 
+    def two_phones():
+        from .compose import Composer
+        other = SimPhone(name="Second")
+        l = e.connect(("tcp", "127.0.0.1", other.port))
+        need(wait(lambda: l.frame is not None), "the second phone sent no picture")
+        e.S.set("sound.mix", [dict(phone=p.id, device="", volume=0, mute=False) for p in (phone, other)])
+        e.S.set("sound.mode", "auto")
+        need(e.do("scene", "Two cameras") == "ok" and wait(lambda: e.second.img is not None and len(e.router.route) == 2), "not both in use")
+        need(wait(lambda: e.router.mixer.out is not None), "nothing was mixed")
+        need(Composer.pill("\u0928\u092e\u0938\u094d\u0924\u0947", 40, (0, 0, 0), "Bold")[0].shape[1] > 60, "no Hindi letters")
+        e.disconnect(l)
+        other.close()
+        return "picture and sound"
+
     def eyes():
         from .gaze import EyeContact
         g = EyeContact()
@@ -133,7 +147,7 @@ def main(camera=False, report=None):
             cap.release()
         need(wait(lambda: not e.cam_out.in_use(), 15), "still in use after the app closed it")
         return "%dx%d, difference %.1f" % (got.shape[1], got.shape[0], diff)
-    for name, f in (("phone link", connect), ("person and colour", picture), ("recording", record), ("editor", edit), ("eye contact", eyes),
+    for name, f in (("phone link", connect), ("person and colour", picture), ("recording", record), ("editor", edit), ("two phones", two_phones), ("eye contact", eyes),
                     ("controllers", controllers_), ("secret hiding", secrets_),
                     ("captions", captions), ("window", window), *((("virtual camera", virtual_camera),) if camera else ())):
         step(name, f)

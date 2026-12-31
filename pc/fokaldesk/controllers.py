@@ -5,8 +5,8 @@ from . import plat
 
 # what a button can do: command for Engine.do -> name
 ACTIONS = [("scene 1", "Camera"), ("scene 2", "Screen"), ("scene 3", "Picture in picture"), ("scene 4", "Side by side"),
-           ("scene 5", "Break"), ("mute", "Mute"), ("record", "Record"), ("replay", "Save replay"), ("cut", "Cut camera"),
-           ("snapshot", "Snapshot"), ("mark", "Add a chapter mark"), ("zoom", "Zoom to the cursor"), ("angle", "Next phone"),
+           ("scene 5", "Break"), ("scene two cameras", "Two cameras"), ("mute", "Mute"), ("record", "Record"), ("replay", "Save replay"), ("cut", "Cut camera"),
+           ("snapshot", "Snapshot"), ("mark", "Add a chapter mark"), ("zoom", "Zoom to the cursor"), ("terminal", "Terminal mode"), ("angle", "Next phone"),
            ("prompter start", "Start prompter"), ("prompter pause", "Pause prompter")]
 KNOBS = [("camera.zoom", "Camera zoom", 1, 8), ("sound.gain", "Microphone gain", -12, 24), ("prompter.speed", "Prompter speed", 5, 120),
          ("look.blur", "Background blur", 5, 100)]
@@ -192,7 +192,8 @@ class StreamDeck:
         e = self.e
         if cmd.startswith("scene "):
             from .compose import SCENES
-            return SCENES[int(cmd[6:]) - 1] == e.S["scene"]["current"]
+            n = cmd[6:]
+            return (SCENES[int(n) - 1] if n.isdigit() else n.capitalize()) == e.S["scene"]["current"]
         return {"mute": e.S["sound"]["mute"], "record": bool(e.recs), "cut": e.cut, "zoom": e.S["demo"]["zoom"]}.get(cmd, False)
 
     def _draw(self, d):

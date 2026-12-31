@@ -18,7 +18,7 @@ def media_dir():
 
 DEFAULTS = {
     "stream": {"height": 1080, "aspect": "16:9", "fps": 30, "codec": "h264", "bitrate": 12},
-    "output": {"width": 1920, "height": 1080, "fps": 30, "ondemand": True, "pipewire": False, "clean": False, "obs": False},
+    "output": {"width": 1920, "height": 1080, "fps": 30, "ondemand": True, "pipewire": False, "clean": False, "obs": False, "phones": False},
     "camera": {"auto_exposure": True, "iso": 200, "shutter_us": 16666, "ev": 0, "ae_lock": False,
                "auto_focus": True, "focus": 0.0, "awb": "auto", "kelvin": 5200, "zoom": 1.0,
                "torch": False, "stabilize": False, "lens": "", "pull_ms": 800, "turn": 0, "tilt": 0.0},
@@ -33,28 +33,32 @@ DEFAULTS = {
     "monitor": {"peaking": False, "zebra": False, "histogram": False, "safe": False},
     "sound": {"mute": False, "denoise": True, "gate": 60, "gain": 0, "highpass": True, "low": 0, "presence": 2,
               "air": 0, "compressor": True, "threshold": -20, "ratio": 3, "limiter": True,
-              "delay_auto": True, "delay_ms": 0, "preset": "Clean voice", "mic": "", "pc_mic": ""},
+              "delay_auto": True, "delay_ms": 0, "preset": "Clean voice", "mic": "", "pc_mic": "",
+              "mode": "one", "phone": "", "mix": [], "backup": "phone"},
     "scene": {"current": "Camera", "transition": 250, "pip_pos": "bottom-right", "pip_size": 26,
-              "pip_shape": "rounded", "pip_crop": True, "monitor": 1, "split": 50, "bg": "#16181D", "cam_fit": "fill", "screen_token": ""},
+              "pip_shape": "rounded", "pip_crop": True, "monitor": 1, "split": 50, "bg": "#16181D", "cam_fit": "fill", "screen_token": "",
+              "two": "split", "two_swap": False},
     "overlay": {"name_on": False, "name": "", "title": "", "logo_on": False, "logo": "", "logo_pos": "top-left",
-                "timer_on": False, "timer_mode": "up", "timer_min": 10, "captions": False,
+                "timer_on": False, "timer_mode": "up", "timer_min": 10, "captions": False, "caption_lang": "en-us",
                 "accent": "#E63A47"},
     "demo": {"zoom": False, "zoom_level": 200, "keys": "off", "click": True, "redact": False, "strict": True,
              "style": "solid", "on_camera": False, "kinds": ["token", "ip", "email", "card", "key"],
-             "custom": "", "boxes": []},
+             "custom": "", "boxes": [], "windows": [], "terminal": False},
     "record": {"program": True, "vertical": False, "phone": False, "phone_res": "2160p",
-               "replay": False, "replay_s": 30, "quality": 20, "camera": False, "notes": True},
+               "replay": False, "replay_s": 30, "quality": 20, "camera": False, "notes": True, "tracks": False},
     "live": {"service": "youtube", "server": "", "kbps": 6000},
     "guard": {"banner": True, "muted": True, "corner": "top"},
     "controls": {"midi_on": False, "midi": [], "deck_on": False,
                  "deck": ["scene 1", "scene 2", "scene 3", "scene 4", "scene 5", "mute", "record", "replay", "cut", "mark",
                           "prompter start", "prompter pause", "snapshot", "zoom", "angle"]},
     "plugins": {"on": []},
-    "general": {"folder": "", "reconnect": True, "minimized": False, "confirm": True},
+    "general": {"folder": "", "reconnect": True, "minimized": False, "confirm": True, "updates": False,
+                "checked": 0, "welcomed": False},
+    "apps": {"on": False, "rules": []},
     "prompter": {"text": "", "show": "phone", "speed": 35, "size": 34, "mirror": False},
     "hotkeys": {"scene1": "ctrl+alt+1", "scene2": "ctrl+alt+2", "scene3": "ctrl+alt+3", "scene4": "ctrl+alt+4",
                 "mute": "ctrl+alt+m", "record": "ctrl+alt+r", "replay": "ctrl+alt+s", "cut": "ctrl+alt+x",
-                "zoom": "ctrl+alt+z", "mark": "ctrl+alt+c"},
+                "zoom": "ctrl+alt+z", "mark": "ctrl+alt+c", "terminal": ""},
 }
 
 
@@ -160,7 +164,8 @@ class Settings:
 
 
 # Not part of a backup: they belong to this computer or are about safety
-LOCAL = ("plugins.on", "scene.screen_token", "general.folder", "sound.pc_mic")
+LOCAL = ("plugins.on", "scene.screen_token", "general.folder", "sound.pc_mic", "sound.phone", "sound.mix", "sound.backup",
+         "general.checked", "general.welcomed")
 
 
 def export(S, path):

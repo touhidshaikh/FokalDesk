@@ -22,3 +22,5 @@ endfunction()
 
 camera(fokaldesk_camera "FokalDesk Camera" 0x01)
 camera(fokaldesk_clean "FokalDesk Clean" 0x02)
+camera(fokaldesk_phone1 "FokalDesk Phone 1" 0x03)
+camera(fokaldesk_phone2 "FokalDesk Phone 2" 0x04)

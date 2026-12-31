@@ -27,12 +27,20 @@ def other_loopback_conf():
     return None
 
 
-def modprobe_text():
-    return ("options v4l2loopback devices=2 video_nr=42,43 card_label=\"%s,%s\" exclusive_caps=1,1\n"
-            % (outputs.LABEL, outputs.CLEAN_LABEL))
+def modprobe_text(phones=False):
+    """phones: also a camera for each of two phones."""
+    names = [outputs.LABEL, outputs.CLEAN_LABEL] + (list(outputs.PHONE_LABELS) if phones else [])
+    n = len(names)
+    return ("options v4l2loopback devices=%d video_nr=%s card_label=\"%s\" exclusive_caps=%s\n"
+            % (n, ",".join(str(42 + i) for i in range(n)), ",".join(names), ",".join("1" * n)))
 
 
-def windows_checks():
+def wants_phones():
+    from .settings import Settings
+    return Settings()["output"]["phones"]
+
+
+def windows_checks(phones=False):
     out = []
 
     def add(t, ok, good, bad, fix=(), state=WARN):
@@ -40,6 +48,9 @@ def windows_checks():
     from . import win_outputs as wo
     add("FokalDesk Camera", wo.registered(), "Installed. Choose FokalDesk Camera in your app",
         "The virtual camera is not registered. Run the FokalDesk installer again.", state=BAD)
+    if phones:
+        add("Camera for each phone", all(wo.registered(n) for n in wo.PHONE_LABELS), "Installed. Choose FokalDesk Phone 1 or 2 in your app",
+            "Run the FokalDesk installer again and tick A camera for each phone.")
     try:
         c = wo.cable()
     except Exception:
@@ -53,10 +64,12 @@ def windows_checks():
     return out
 
 
-def checks():
-    """-> [(title, state, detail, [shell commands needing root])]"""
+def checks(phones=None):
+    """phones: should there be a camera for each phone? None reads the setting.
+    -> [(title, state, detail, [shell commands needing root])]"""
+    phones = wants_phones() if phones is None else phones
     if plat.WINDOWS:
-        return windows_checks()
+        return windows_checks(phones)
     out = []
 
     def add(t, ok, good, bad, fix=(), soft=False):
@@ -75,14 +88,18 @@ def checks():
                     ["mokutil --import /var/lib/dkms/mok.pub"] if os.path.exists("/var/lib/dkms/mok.pub") else []))
     dev = outputs.find_device()
     clash = other_loopback_conf()
+    setup = ["echo '%s' > %s" % (modprobe_text(phones).strip(), MODCONF), "echo v4l2loopback > /etc/modules-load.d/fokaldesk.conf",
+             "modprobe -r v4l2loopback || true", "modprobe v4l2loopback"]
     if clash and not dev:
         out.append(("FokalDesk Camera", BAD, "Another program configures the camera driver in %s. Merge this line into "
-                    "it by hand: %s" % (clash, modprobe_text().strip()), []))
+                    "it by hand: %s" % (clash, modprobe_text(phones).strip()), []))
     else:
         add("FokalDesk Camera", dev, "Apps will find it at %s" % dev, "The virtual camera has not been created.",
-            ["echo '%s' > %s" % (modprobe_text().strip(), MODCONF),
-             "echo v4l2loopback > /etc/modules-load.d/fokaldesk.conf",
-             "modprobe -r v4l2loopback || true", "modprobe v4l2loopback"])
+            setup)
+        if phones and dev:
+            add("Camera for each phone", all(outputs.find_device(n) for n in outputs.PHONE_LABELS), "Apps list FokalDesk Phone 1 and 2",
+                "The driver was set up for two cameras and needs four. Quit FokalDesk and every app that uses the camera, then "
+                "run: fokaldesk doctor --fix", setup)
         if dev:
             add("Camera permission", os.access(dev, os.R_OK | os.W_OK), "You can write to " + dev,
                 "Your user cannot use %s. Log out and in after fixing." % dev,

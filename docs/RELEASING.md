@@ -15,7 +15,7 @@ The Windows and Linux packages are installed and tested against a simulated phon
 ## Release
 
 1. Set the version in `pc/fokaldesk/__init__.py`.
-2. Commit, then `git tag v0.5.0 && git push origin main v0.5.0`.
+2. Commit, then `git tag v0.6.0 && git push origin main v0.6.0`.
 
 The workflow checks that the version matches the tag, builds and tests everything, then publishes a release with checksums.
 

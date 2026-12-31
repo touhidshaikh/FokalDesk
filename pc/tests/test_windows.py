@@ -110,3 +110,14 @@ def test_system_calls(wi):
     x, _, down = wi.pointer()
     assert isinstance(x, int) and down in (True, False)
     assert isinstance(wo.mic_users(), set) and isinstance(wo.pc_mics(), list)
+
+
+@pytest.mark.skipif(not REAL, reason="needs Windows")
+def test_programs_with_windows():
+    from fokaldesk import hidewin
+    assert isinstance(hidewin.open_apps(), list)
+    h = hidewin.HiddenWindows(); h.apps = ["nothing-has-this-name"]; assert h.areas() == [] and h.reader
+
+
+def test_a_camera_name_for_each_dll(wo_=wo):
+    assert [c[-2] for c in wo_.CLSID.values()] == list("1234") and len(set(wo_.DLLS.values())) == 4

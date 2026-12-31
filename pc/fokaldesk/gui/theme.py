@@ -5,7 +5,7 @@ BG, PANEL, RAISED, LINE = "#16181D", "#1C1F25", "#272B33", "#363C47"
 TEXT, DIM, RED, OKC, WARNC = "#ECEEF1", "#98A1AE", "#E63A47", "#5DBB8A", "#E0A24B"
 
 QSS = f"""
-* {{ font-family: Inter; font-size: 13px; color: {TEXT}; }}
+* {{ font-family: Inter, 'Noto Sans Devanagari'; font-size: 13px; color: {TEXT}; }}
 QWidget#root, QDialog {{ background: {BG}; }}
 QWidget#panel, QScrollArea, QWidget#page {{ background: {PANEL}; border: none; }}
 QWidget#rail, QWidget#top {{ background: {BG}; }}
@@ -15,7 +15,7 @@ QLabel[head="true"] {{ font-size: 18px; font-weight: 600; }}
 QLabel[sect="true"] {{ font-weight: 600; margin-top: 12px; padding: 0; }}
 QPushButton {{ background: {RAISED}; border: 1px solid transparent; border-radius: 6px; padding: 7px 14px; }}
 QPushButton:hover {{ background: {LINE}; }}
-QPushButton:focus, QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{ border: 1px solid {DIM}; }}
+QPushButton:focus, QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border: 1px solid {DIM}; }}
 QPushButton:disabled {{ color: #5F6875; }}
 QPushButton[main="true"] {{ background: {TEXT}; color: {BG}; font-weight: 600; }}
 QPushButton[main="true"]:hover {{ background: #FFFFFF; }}
@@ -27,7 +27,7 @@ QPushButton[scene="true"]:checked {{ color: {TEXT}; font-weight: 600; border-bot
 QPushButton[nav="true"] {{ background: transparent; color: {DIM}; text-align: left; padding: 10px 14px; border-radius: 6px; }}
 QPushButton[nav="true"]:hover {{ color: {TEXT}; }}
 QPushButton[nav="true"]:checked {{ background: {RAISED}; color: {TEXT}; font-weight: 600; }}
-QLineEdit, QPlainTextEdit, QComboBox {{ background: {BG}; border: 1px solid {LINE}; border-radius: 6px; padding: 6px 9px;
+QLineEdit, QPlainTextEdit, QTextEdit, QComboBox {{ background: {BG}; border: 1px solid {LINE}; border-radius: 6px; padding: 6px 9px;
     selection-background-color: {LINE}; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow {{ image: url({ASSETS}/chevron.png); width: 12px; height: 12px; }}

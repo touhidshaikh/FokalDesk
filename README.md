@@ -7,10 +7,13 @@ This is the PC app, free software under the GPL. The phone app is separate and c
 ## What it does
 
 - **Camera and microphone** for Meet, Zoom, Discord, OBS and any other app
+- **Two phones**: both in one picture, or a virtual camera for each
+- **Microphones**: any mic of any phone or the PC, or several mixed, with an automatic mix for conversations
 - **Studio**: scenes, picture in picture, name tag, looks, LUTs, background blur, eye contact, automatic framing and scene changes
-- **Hide secrets**: covers tokens, passwords, addresses and card numbers on your screen before anyone sees them
+- **Hide secrets**: covers tokens, passwords, addresses and card numbers on your screen before anyone sees them, and always hides the programs you choose
+- **Terminal mode**: zooms to the command you type and shows it large, read from the picture and never from the keyboard
 - **Record** wide and vertical at once, with instant replay
-- **Editor**: trim, make a reel, add captions, suggest YouTube chapters, and check a finished video for secrets
+- **Editor**: cut a video by deleting words, remove pauses, trim, make a reel, add captions, suggest YouTube chapters, and check a finished video for secrets
 - **Go live** to YouTube, Twitch or your own server
 - **Prompter** on the phone or the PC
 - **Control** with hotkeys, MIDI, a Stream Deck, the phone, or the `fokaldesk ctl` command
@@ -46,11 +49,36 @@ No phone at hand? Choose *Try without a phone*.
 | USB with debugging | `adb` on the PC; the port is set up automatically |
 | USB without debugging | The permission rule that `fokaldesk doctor --fix` installs (Linux) |
 
+## Two phones
+
+Choose *Add a phone*. The scene *Two cameras* shows both, next to each other or one in the corner.
+
+For a virtual camera per phone, turn on *Settings, Outputs, A camera for each phone*. Apps then list **FokalDesk Phone 1** and **FokalDesk Phone 2** beside FokalDesk Camera. Your look applies there, scenes and overlays do not. The system needs the extra cameras once:
+
+- **Linux:** close apps that use the camera, quit FokalDesk, run `fokaldesk doctor --fix`
+- **Windows:** run the installer again and tick *A camera for each phone*
+
+Two streams at 1080p are a lot for Wi-Fi, so connect at least one phone by USB.
+
+## Microphones
+
+*Sound, Listen to* has four choices.
+
+| Choice | What you hear |
+|---|---|
+| One microphone | The one you pick. It stays when the camera angle changes |
+| Several, auto mix | Whoever speaks; the others are turned down |
+| Several, all open | All of them, all the time |
+| Phone on camera | The phone you are looking through |
+
+FokalDesk lines the microphones up in time and says so when two hear the same voice, which sounds hollow. *Record, Each microphone as its own file* also saves WAV files. If a phone drops out, another one takes over until it is back; you can turn that off.
+
 ## Editor
 
 Open **Editor** and pick a recording. The original is never changed.
 
 - **Reel, 9:16** puts the screen on top and your face below. Turn on *Record, Camera as its own file* before recording for a sharp face.
+- **Cut by text:** select words and press Delete. *Remove pauses* shortens every pause over a second to half a second. *Remove um and uh* takes out the ones the speech model wrote down, which is not all of them.
 - **Check for secrets** reads every changed picture, at most twice a second, and covers what it finds from just before it appears to just after it goes. Text recognition can miss things, and text that flashes by between two looks can slip through, so watch the result once before you publish.
 - **Chapters** come from scene changes and from marks you make while recording (Ctrl+Alt+C). YouTube needs at least three, ten seconds apart.
 
@@ -60,7 +88,7 @@ Open **Editor** and pick a recording. The original is never changed.
     fokaldesk doctor [--fix]       check or repair the setup
     fokaldesk doctor --screen      test Wayland screen sharing step by step
     fokaldesk run --phone usb      no window (or an IP address instead of usb)
-    fokaldesk ctl scene 2          also: mute record replay cut zoom snapshot mark live angle status prompter
+    fokaldesk ctl scene 2          also: mute record replay cut zoom terminal snapshot mark live angle status prompter
 
 Hotkeys are under Settings, Shortcuts. On Wayland, bind the `ctl` commands in your desktop's shortcut settings.
 
@@ -91,9 +119,13 @@ A plugin runs with all of your rights. FokalDesk loads one only after you turn i
 ## Limits to know about
 
 - **Hide secrets can miss things.** Strict mode covers anything new until it has been read, but a misread token can still be shown. Check recordings before publishing.
+- **Always hide** covers a program's windows on X11 and Windows. Wayland does not tell where windows are, so share a single window there.
+- **Terminal mode** recognises common prompts (`$`, `#`, `%`, `>`, `❯`, PowerShell). With Hide secrets in strict mode, a new command appears once it has been checked.
+- **Captions** use small speech models. Expect mistakes, more so with names and technical words.
 - *Hide readable text on camera* is best effort and not fail-closed.
 - **Eye contact** moves your eyes a little. It cannot fix looking at a second monitor.
 - **Automatic scenes** react to movement on the screen, so a playing video counts as work.
+- **Settings by app** on Windows recognises an app only while it uses the microphone.
 - Global hotkeys, zoom to the cursor, click rings and the keystroke display need X11 or Windows.
 - The OBS source is for Linux. On Windows, add *FokalDesk Camera* in OBS as a Video Capture Device.
 - 1080p and above, 60 fps and manual controls depend on the phone, and on FokalDesk Pro there.

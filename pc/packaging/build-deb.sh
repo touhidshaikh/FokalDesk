@@ -57,5 +57,7 @@ if [ "$1" = configure ]; then
 fi
 X
 chmod 755 $R/DEBIAN/postinst
+# Kept on upgrade, since doctor --fix may have added the cameras for two phones
+echo /etc/modprobe.d/fokaldesk.conf > $R/DEBIAN/conffiles
 find $R -type d -exec chmod 755 {} +
 dpkg-deb --root-owner-group -Zxz --build $R "dist/fokaldesk_${V}_amd64.deb"

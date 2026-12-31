@@ -82,8 +82,11 @@ jobs:
         shell: pwsh
         run: |
           $setup = (Get-Item pc/dist/FokalDesk-*-windows-setup.exe).FullName
-          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$pwd\install.log" -Wait -PassThru
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MERGETASKS=phonecams", "/LOG=$pwd\install.log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 40; throw "The installer returned $($p.ExitCode)" }
+          foreach ($n in 1..4) {
+            if (-not (Test-Path "HKLM:\SOFTWARE\Classes\CLSID\{4C6E1D7A-9B52-4F0E-8A35-F0CA1DE5C00$n}")) { throw "Camera $n is not registered" }
+          }
           & "$env:ProgramFiles\FokalDesk\fokaldesk-cli.exe" doctor
           & "$env:ProgramFiles\FokalDesk\fokaldesk-cli.exe" selftest --camera --report "$pwd\selftest.txt"
           if ($LASTEXITCODE -ne 0) { throw "The self-test failed" }

@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .look import ASSETS, cover, fit_box as fit, hex_bgr
 
-SCENES = ["Camera", "Screen", "Picture in picture", "Side by side", "Break"]
+SCENES = ["Camera", "Screen", "Picture in picture", "Side by side", "Break", "Two cameras"]
 _fonts = {}
 
 
@@ -16,6 +16,16 @@ def font(px, w="Regular"):
     if k not in _fonts:
         _fonts[k] = ImageFont.truetype(str(ASSETS / ("Inter-%s.ttf" % w)), k[0])
     return _fonts[k]
+
+
+def font_for(text, px, w="Regular"):
+    """Inter has no Devanagari letters, so text with them uses another typeface."""
+    if any("\u0900" <= c <= "\u097f" for c in text):
+        k = (int(px), "hi" + w)
+        if k not in _fonts:
+            _fonts[k] = ImageFont.truetype(str(ASSETS / ("NotoHindi-%s.ttf" % ("Bold" if w != "Regular" else "Regular"))), k[0])
+        return _fonts[k]
+    return font(px, w)
 
 
 def premul(im):
@@ -52,7 +62,8 @@ class Composer:
         return c[1]
 
     # -- scenes ---------------------------------------------------------------
-    def compose(self, cam, screen, S, W, H):
+    def compose(self, cam, screen, S, W, H, cams=None):
+        """cams: both phones for the Two cameras scene, in order."""
         bg = hex_bgr(S["bg"])
         name = S["current"]
         self.rects = {}
@@ -82,14 +93,22 @@ class Composer:
             out[y:y + sh, 2 * g + sw:2 * g + sw + cw] = cover(cam, cw, sh)
             at = lambda *r: [round(v / n, 4) for v, n in zip(r, (W, H, W, H))]
             self.rects = dict(screen=at(g, y, g + sw, y + sh), camera=at(2 * g + sw, y, 2 * g + sw + cw, y + sh))
+        elif name == "Two cameras":
+            a, b = [c if c is not None else self.card("Connect a second phone" if i else "Waiting for the camera", W, H)
+                    for i, c in enumerate(cams or (raw, None))]
+            if S["two"] == "corner":
+                out = self.camera(a, S, W, H)
+                self.pip(out, b, S)
+                self.rects = {}
+            else:
+                out = np.full((H, W, 3), bg, np.uint8)
+                g = W // 240
+                out[:, :W // 2 - g] = cover(a, W // 2 - g, H)
+                out[:, W // 2 + g:] = cover(b, W - W // 2 - g, H)
         elif name == "Break":
             out = self.card("Back in a moment", W, H).copy()
-        elif cam.shape[:2] == (H, W):
-            out = cam.copy()
-        elif S["cam_fit"] == "fit" or cam.shape[0] > cam.shape[1]:
-            out = fit(cam, W, H, bg)
         else:
-            out = cover(cam, W, H).copy()
+            out = self.camera(cam, S, W, H)
         now = time.time()
         if name != self.scene:
             self.scene, self.t0, self.prev = name, now, self.last
@@ -98,6 +117,15 @@ class Composer:
             out = cv2.addWeighted(out, k, self.prev, 1 - k, 0)
         self.last = out
         return out
+
+    @staticmethod
+    def camera(cam, S, W, H):
+        """One camera over the whole picture."""
+        if cam.shape[:2] == (H, W):
+            return cam.copy()
+        if S["cam_fit"] == "fit" or cam.shape[0] > cam.shape[1]:
+            return fit(cam, W, H, hex_bgr(S["bg"]))
+        return cover(cam, W, H).copy()
 
     def pip(self, out, cam, S):
         H, W = out.shape[:2]
@@ -124,12 +152,17 @@ class Composer:
         r = out[y:y + h, x:x + w]
         r[:] = cv2.blendLinear(cover(cam, w, h), r.copy(), a, ia)
 
-    def vertical(self, cam, screen, S, subject_x, W=1080, H=1920):
+    def vertical(self, cam, screen, S, subject_x, W=1080, H=1920, cams=None):
         """A real 9:16 layout, not a crop of the wide one."""
         cam = cam if cam is not None else self.card("Waiting for the camera", 1920, 1080)
         if S["current"] == "Break":
             return self.card("Back in a moment", W, H).copy()
-        if S["current"] == "Camera" or screen is None:
+        if S["current"] == "Two cameras" and cams and cams[1] is not None:
+            out = np.full((H, W, 3), hex_bgr(S["bg"]), np.uint8)
+            out[:H // 2 - 4] = cover(cams[0] if cams[0] is not None else cam, W, H // 2 - 4)
+            out[H // 2 + 4:] = cover(cams[1], W, H // 2 - 4)
+            return out
+        if S["current"] in ("Camera", "Two cameras") or screen is None:
             h, w = cam.shape[:2]
             cw = min(w, h * W // H)
             x = int(np.clip(subject_x * w - cw / 2, 0, w - cw))
@@ -175,7 +208,7 @@ class Composer:
                 stamp(out, sp, m if "left" in O["logo_pos"] else W - w - m, m if "top" in O["logo_pos"] else H - h - m)
         if O["name_on"] and O["name"]:
             def make():
-                f1, f2 = font(44 * u, "Bold"), font(28 * u)
+                f1, f2 = font_for(O["name"], 44 * u, "Bold"), font_for(O["title"], 28 * u)
                 tw = max(f1.getlength(O["name"]), f2.getlength(O["title"]) if O["title"] else 0)
                 h = int((122 if O["title"] else 82) * u)
                 im = Image.new("RGBA", (int(tw + 74 * u), h))
@@ -206,7 +239,7 @@ class Composer:
             stamp(out, sp, (W - sp[0].shape[1]) // 2, H - sp[0].shape[0] - int(m * (2.6 if O["captions"] else 1)))
         if O["captions"] and self.caption and time.time() < self.caption_until:
             def make():
-                f = font(40 * u, "SemiBold")
+                f = font_for(self.caption, 40 * u, "SemiBold")
                 words, lines = self.caption.split(), [""]
                 for w in words:
                     if f.getlength(lines[-1] + " " + w) > W * 0.7:
@@ -219,7 +252,7 @@ class Composer:
 
     @staticmethod
     def pill(text, px, bg, weight, alpha=226):
-        f = font(px, weight)
+        f = font_for(text, px, weight)
         d = ImageDraw.Draw(Image.new("L", (1, 1)))
         x0, y0, x1, y1 = d.multiline_textbbox((0, 0), text, font=f, align="center", spacing=px * .3)
         px = int(px)

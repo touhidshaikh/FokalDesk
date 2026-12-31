@@ -18,7 +18,7 @@ def until(f, s=40):
 s = w.settings_page
 s.plug_example(); s.set_plugin(w.engine.plugins.all[0], True)
 row = lambda: [w.scene_row.itemAt(i).widget().text() for i in range(w.scene_row.count())]
-assert row()[-1] == "Example" and len(row()) == 6
+assert row()[-1] == "Example" and len(row()) == 6, row()
 w.engine.do("scene", "Example"); until(lambda: w.scene_btn["Example"].isChecked())
 s.set_plugin(w.engine.plugins.all[0], False); assert len(row()) == 5; until(lambda: w.S["scene"]["current"] == "Camera")
 s.set_key("mute", "ctrl+alt+1"); assert w.S["hotkeys"]["scene1"] == "" and w.S["hotkeys"]["mute"] == "ctrl+alt+1"
@@ -29,6 +29,19 @@ ed.scan(); until(lambda: not ed.job.running and ed.edit.scanned); assert ed.find
 ed.drawing = "cover"; ed.on_box(.1, .1, .3, .3); assert ed.edit.findings[-1]["kind"] == "manual"
 ed.b_reel.click(); until(lambda: ed.view.img.height() > ed.view.img.width())
 ed.toggle(); time.sleep(.3); app.processEvents(); assert ed.player.now > .2; ed.toggle()
+assert not ed.script.isVisibleTo(ed)
+ed.on_done("words", [dict(t=i * .6, e=i * .6 + .4, w=x) for i, x in enumerate("one um two three".split())], None)
+c = ed.script.textCursor(); c.setPosition(ed.script.at[2][0]); c.setPosition(ed.script.at[2][1], c.MoveMode.KeepAnchor); ed.script.setTextCursor(c)
+ed.cut_words(); assert len(ed.edit.cuts) == 1 and "two" not in " ".join(x["text"] for x in ed.edit.cues); ed.cut_ums(); assert ed.edit.is_cut(.8)
+ed.uncut(); ed.uncut(); assert ed.edit.cuts == []
+w.S.set("sound.mode", "mix"); w.set_mix(("", "usb"), on=True); w.set_mix(("", "usb"), volume=-5, mute=True); w.fill_mics()
+assert w.S["sound"]["mix"] == [dict(phone="", device="usb", volume=-5, mute=True)] and w.mic_rows.count() == 1; w.set_mix(("", "usb"), on=False); assert not w.S["sound"]["mix"]
+s.a_app.setCurrentText("zoom"); s.a_bg.setCurrentIndex(1); s.add_app(); assert w.S["apps"]["rules"][0]["background"] == "blur" and w.S["apps"]["on"]
+w.show_update("9.9.0", False); assert not w.b_update.isHidden() and "9.9.0" in w.b_update.text(); w.show_update("", True); assert w.b_update.isHidden()
+s.bug(); until(lambda: "Setup check" in s.bug_text.toPlainText()); s.bug_box.close()
+w.welcome(); b = w.welcome_box; n = len(w.reg["sound.gain"])
+for _ in range(5): b.b_next.click(); app.processEvents()
+assert not b.isVisible() and w.S["general"]["welcomed"] and len(w.reg["sound.gain"]) < n + 1
 w.S.set("general.confirm", False); w.close(); print("window ok"); sys.stdout.flush(); os._exit(0)
 '''
 
